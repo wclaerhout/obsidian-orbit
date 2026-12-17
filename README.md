@@ -4,11 +4,7 @@ A morning overview of your projects in Obsidian. Each project gets a circle with
 
 ![Board](docs/board.png)
 
-There are two themes: **Orbit** (above) and **Balloons**, where each project is a balloon floating in a soft sky:
-
-![Balloons theme](docs/balloons.png)
-
-Click a circle or balloon to see all of a project's tasks, its deadline and description, and to add a new task:
+Click a circle to see all of a project's tasks, its deadline and description, and to add a new task:
 
 ![Project panel](docs/project-panel.png)
 
@@ -39,15 +35,6 @@ archived-on: 2026-12-17
 So you can also archive a project by typing that yourself. Restoring sets `status: active`.
 
 ![Archive](docs/archive.png)
-
-## Themes
-
-Pick a theme in the settings:
-
-- **Orbit**: a circle per project with a ring that fills up as tasks get done.
-- **Balloons**: each project is a balloon with a string. There's a light sky, soft hills along the bottom, and a slow bob (which stops if your system asks for reduced motion). A thin bar under the title shows progress.
-
-In the Balloons theme you can set a **bottom image** of your own (any image in your vault, ideally a wide PNG with a transparent sky) to replace the hills.
 
 ## How Orbit finds your projects
 
@@ -113,7 +100,6 @@ Without `image`, Orbit uses the first image embedded in the note. Without that, 
 - Project folder and project tag
 - Collect tasks from the whole project folder
 - Archive statuses (which `status` values count as archived)
-- Theme (Orbit or Balloons) and an optional bottom image
 - Number of tasks per project, and the "due soon" window
 - Open the board when Obsidian starts (nice for mornings)
 - Date style (Tasks or Dataview), whether to add a done date, and the heading for new tasks

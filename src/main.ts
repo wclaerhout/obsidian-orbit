@@ -50,6 +50,10 @@ export default class OrbitPlugin extends Plugin {
 
 	async loadSettings(): Promise<void> {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		// Clean up settings from the short-lived Balloons theme (v0.2.0).
+		const old = this.settings as unknown as Record<string, unknown>;
+		delete old.theme;
+		delete old.groundImage;
 	}
 
 	async saveSettings(): Promise<void> {

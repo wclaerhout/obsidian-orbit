@@ -3,7 +3,6 @@ import type OrbitPlugin from "./main";
 import { Project, Task, archiveProject, loadAllProjects, openTask, restoreProject, today, toggleTask } from "./projects";
 import { addDays, daysBetween } from "./parse";
 import { ProjectModal } from "./modal";
-import type { OrbitTheme } from "./settings";
 
 export const VIEW_TYPE_ORBIT = "orbit-project-board";
 
@@ -27,7 +26,7 @@ export function initials(name: string): string {
 	return clean.slice(0, 2).toUpperCase();
 }
 
-/** What goes inside the circle or balloon: the image, else the emoji, else initials. */
+/** What goes inside the circle: the image, else the emoji, else initials. */
 function fillFace(inner: HTMLElement, p: Project): void {
 	if (p.imageUrl) {
 		inner.addClass("has-image");
@@ -46,7 +45,7 @@ function progressOf(p: Project): { done: number; total: number; frac: number } {
 	return { done: p.done.length, total, frac: total ? p.done.length / total : 0 };
 }
 
-/** Orbit theme: a circle with a ring showing how many tasks are done. */
+/** A circle with a ring showing how many tasks are done. */
 export function renderCircle(parent: HTMLElement, p: Project, size: number): HTMLElement {
 	const { done, total, frac } = progressOf(p);
 	const wrap = parent.createDiv({ cls: "orbit-circle" });
@@ -75,49 +74,6 @@ export function renderCircle(parent: HTMLElement, p: Project, size: number): HTM
 	fillFace(wrap.createDiv({ cls: "orbit-circle-inner" }), p);
 	wrap.setAttribute("aria-label", total ? `${done} of ${total} tasks done` : "No tasks yet");
 	return wrap;
-}
-
-/** Balloons theme: a balloon with a knot and a short string. */
-export function renderBalloon(parent: HTMLElement, p: Project, size: number, index = 0, float = true): HTMLElement {
-	const { done, total } = progressOf(p);
-	const wrap = parent.createDiv({ cls: "orbit-balloon" });
-	if (float) wrap.addClass("is-floating");
-	wrap.style.setProperty("--orbit-size", `${size}px`);
-	wrap.style.setProperty("--orbit-color", p.color);
-	// Different start points so the balloons don't bob in sync.
-	wrap.style.setProperty("--orbit-delay", `${-((index * 1.7) % 6)}s`);
-	wrap.style.setProperty("--orbit-tilt", `${((index * 37) % 7) - 3}deg`);
-
-	const body = wrap.createDiv({ cls: "orbit-balloon-body" });
-	fillFace(body, p);
-	body.createDiv({ cls: "orbit-balloon-shine" });
-	wrap.createDiv({ cls: "orbit-balloon-knot" });
-
-	const svgNS = "http://www.w3.org/2000/svg";
-	const svg = document.createElementNS(svgNS, "svg");
-	svg.setAttribute("viewBox", "0 0 20 40");
-	svg.setAttribute("preserveAspectRatio", "none");
-	svg.classList.add("orbit-balloon-string");
-	const path = document.createElementNS(svgNS, "path");
-	path.setAttribute("d", "M10 0 C 4 12, 16 24, 10 40");
-	svg.appendChild(path);
-	wrap.appendChild(svg);
-
-	wrap.setAttribute("aria-label", total ? `${done} of ${total} tasks done` : "No tasks yet");
-	return wrap;
-}
-
-/** The project picture in the current theme. */
-export function renderAvatar(parent: HTMLElement, p: Project, theme: OrbitTheme, size: number, index = 0, float = true): HTMLElement {
-	return theme === "balloons" ? renderBalloon(parent, p, size, index, float) : renderCircle(parent, p, size);
-}
-
-/** Thin progress bar (used in the balloons theme, where there is no ring). */
-export function renderProgressBar(parent: HTMLElement, p: Project): void {
-	const { frac, total } = progressOf(p);
-	if (!total) return;
-	const bar = parent.createDiv({ cls: "orbit-progress" });
-	bar.createDiv({ cls: "orbit-progress-fill" }).style.width = `${Math.round(frac * 100)}%`;
 }
 
 /** One task row with a working checkbox. */
@@ -190,7 +146,6 @@ export class OrbitView extends ItemView {
 	private statsEl!: HTMLElement;
 	private archiveBtn!: HTMLButtonElement;
 	private searchEl!: HTMLInputElement;
-	private groundEl!: HTMLElement;
 	private filter = "";
 	private showArchive = false;
 	private projects: Project[] = [];
@@ -218,8 +173,6 @@ export class OrbitView extends ItemView {
 		root.empty();
 		root.addClass("orbit-view");
 
-		root.createDiv({ cls: "orbit-sky" }); // clouds, only visible in the balloons theme
-
 		const header = root.createDiv({ cls: "orbit-header" });
 		const titles = header.createDiv({ cls: "orbit-titles" });
 		const hour = moment().hour();
@@ -244,7 +197,6 @@ export class OrbitView extends ItemView {
 		refreshBtn.addEventListener("click", () => void this.refresh());
 
 		this.gridEl = root.createDiv({ cls: "orbit-grid" });
-		this.groundEl = root.createDiv({ cls: "orbit-ground" });
 
 		this.registerEvent(this.app.metadataCache.on("changed", () => this.requestRefresh()));
 		this.registerEvent(this.app.vault.on("rename", () => this.requestRefresh()));
@@ -282,7 +234,6 @@ export class OrbitView extends ItemView {
 	private renderAll(): void {
 		const s = this.plugin.settings;
 		const root = this.contentEl;
-		root.toggleClass("theme-balloons", s.theme === "balloons");
 		root.toggleClass("is-archive", this.showArchive);
 
 		this.archiveBtn.empty();
@@ -290,46 +241,8 @@ export class OrbitView extends ItemView {
 		setIcon(this.archiveBtn.createSpan({ cls: "orbit-btn-icon" }), this.showArchive ? "arrow-left" : "archive");
 		this.archiveBtn.createSpan({ text: this.showArchive ? "Back to board" : n ? `Archive (${n})` : "Archive" });
 
-		this.renderGround();
 		this.renderStats();
 		this.renderGrid();
-	}
-
-	/** Bottom of the balloons theme: the user's own image if set, else simple hills. */
-	private renderGround(): void {
-		const s = this.plugin.settings;
-		this.groundEl.empty();
-		if (s.theme !== "balloons") return;
-		const url = this.resolveGroundImage(s.groundImage);
-		if (url) {
-			this.groundEl.addClass("has-image");
-			this.groundEl.createEl("img", { attr: { src: url, alt: "" } });
-			return;
-		}
-		this.groundEl.removeClass("has-image");
-		const svgNS = "http://www.w3.org/2000/svg";
-		const svg = document.createElementNS(svgNS, "svg");
-		svg.setAttribute("viewBox", "0 0 1200 120");
-		svg.setAttribute("preserveAspectRatio", "none");
-		const hills: [string, string][] = [
-			["orbit-hill-back", "M0 70 C 180 20, 360 30, 520 60 S 860 20, 1000 45 S 1150 60, 1200 50 L1200 120 L0 120 Z"],
-			["orbit-hill-front", "M0 95 C 150 60, 330 70, 480 90 S 780 65, 940 80 S 1120 95, 1200 85 L1200 120 L0 120 Z"],
-		];
-		for (const [cls, d] of hills) {
-			const path = document.createElementNS(svgNS, "path");
-			path.setAttribute("d", d);
-			path.classList.add(cls);
-			svg.appendChild(path);
-		}
-		this.groundEl.appendChild(svg);
-	}
-
-	private resolveGroundImage(value: string): string | undefined {
-		const v = value.trim().replace(/^!?\[\[|\]\]$/g, "");
-		if (!v) return undefined;
-		if (/^https?:\/\//i.test(v)) return v;
-		const file = this.app.metadataCache.getFirstLinkpathDest(v, "");
-		return file ? this.app.vault.getResourcePath(file) : undefined;
 	}
 
 	private renderStats(): void {
@@ -393,17 +306,17 @@ export class OrbitView extends ItemView {
 			return;
 		}
 
-		this.active.filter((p) => this.matches(p)).forEach((p, i) => this.renderCard(p, i));
+		this.active.filter((p) => this.matches(p)).forEach((p) => this.renderCard(p));
 	}
 
-	private renderCard(p: Project, index: number): void {
+	private renderCard(p: Project): void {
 		const s = this.plugin.settings;
 		const card = this.gridEl.createDiv({ cls: "orbit-card" });
 		card.style.setProperty("--orbit-color", p.color);
 		if (p.status) card.dataset.status = p.status.toLowerCase();
 
 		const head = card.createDiv({ cls: "orbit-card-head" });
-		const avatar = renderAvatar(head, p, s.theme, s.theme === "balloons" ? 84 : 96, index);
+		const avatar = renderCircle(head, p, 96);
 		const title = head.createDiv({ cls: "orbit-card-title", text: p.name });
 		if (p.pinned) setIcon(title.createSpan({ cls: "orbit-pin" }), "pin");
 		for (const el of [avatar, title]) el.addEventListener("click", () => this.showProject(p));
@@ -416,7 +329,6 @@ export class OrbitView extends ItemView {
 			meta.createSpan({ cls: `orbit-chip ${l.cls}`, text: `deadline ${l.text}` });
 		}
 		if (p.status) meta.createSpan({ cls: "orbit-chip is-status", text: p.status });
-		if (s.theme === "balloons") renderProgressBar(head, p);
 
 		const tasks = card.createDiv({ cls: "orbit-card-tasks" });
 		const top = p.open.slice(0, s.topTasks);
@@ -435,11 +347,10 @@ export class OrbitView extends ItemView {
 	}
 
 	private renderArchivedCard(p: Project): void {
-		const s = this.plugin.settings;
 		const card = this.gridEl.createDiv({ cls: "orbit-card is-archived" });
 		card.style.setProperty("--orbit-color", p.color);
 		const head = card.createDiv({ cls: "orbit-card-head" });
-		const avatar = renderAvatar(head, p, s.theme, 64, 0, false);
+		const avatar = renderCircle(head, p, 64);
 		const title = head.createDiv({ cls: "orbit-card-title", text: p.name });
 		for (const el of [avatar, title]) el.addEventListener("click", () => this.showProject(p));
 		const meta = head.createDiv({ cls: "orbit-card-meta" });
