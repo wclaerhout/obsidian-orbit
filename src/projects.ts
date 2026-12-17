@@ -25,6 +25,9 @@ export interface Project {
 	description?: string;
 	deadline?: string;
 	status?: string;
+	/** In the archive (status "archived" or one of the archive statuses in the settings). */
+	archived: boolean;
+	archivedOn?: string;
 	pinned: boolean;
 	order?: number;
 	open: Task[];
@@ -170,6 +173,8 @@ export async function loadProject(
 		description: typeof (fm.description ?? fm.summary ?? fm.goal) === "string" ? fm.description ?? fm.summary ?? fm.goal : undefined,
 		deadline,
 		status: fm.status !== undefined ? String(fm.status) : undefined,
+		archived: isArchivedStatus(s, fm.status),
+		archivedOn: normalizeDate(fm["archived-on"]),
 		pinned: fm.pinned === true,
 		order: typeof fm.order === "number" ? fm.order : undefined,
 		open,
@@ -178,16 +183,24 @@ export async function loadProject(
 	};
 }
 
-export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Project[]> {
-	const hidden = s.hiddenStatuses
+export const ARCHIVE_STATUS = "archived";
+
+/** True if a frontmatter status means "this project lives in the archive". */
+export function isArchivedStatus(s: OrbitSettings, status: unknown): boolean {
+	if (status === undefined || status === null) return false;
+	const v = String(status).trim().toLowerCase();
+	const list = s.hiddenStatuses
 		.split(",")
 		.map((x) => x.trim().toLowerCase())
 		.filter(Boolean);
+	return v === ARCHIVE_STATUS || list.includes(v);
+}
+
+/** All projects, active and archived. Active ones are sorted for the board. */
+export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Project[]> {
 	const refs = findProjectFiles(app, s);
 	const projects = await Promise.all(refs.map((r) => loadProject(app, s, r)));
-	return projects
-		.filter((p) => !p.status || !hidden.includes(p.status.toLowerCase()))
-		.sort((a, b) => {
+	return projects.sort((a, b) => {
 			if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
 			const oa = a.order ?? Infinity;
 			const ob = b.order ?? Infinity;
@@ -199,6 +212,22 @@ export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Proje
 			}
 			return a.name.localeCompare(b.name);
 		});
+}
+
+/** Move a project to the archive: sets `status: archived` and `archived-on: <today>`. */
+export async function archiveProject(app: App, p: Project): Promise<void> {
+	await app.fileManager.processFrontMatter(p.file, (fm) => {
+		fm.status = ARCHIVE_STATUS;
+		fm["archived-on"] = today();
+	});
+}
+
+/** Bring a project back to the board. */
+export async function restoreProject(app: App, p: Project): Promise<void> {
+	await app.fileManager.processFrontMatter(p.file, (fm) => {
+		fm.status = "active";
+		delete fm["archived-on"];
+	});
 }
 
 /** Tick or untick a task in its note. Throws if the line changed in the meantime. */

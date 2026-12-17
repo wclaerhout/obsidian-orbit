@@ -13,7 +13,11 @@ export interface OrbitSettings {
 	addDoneDate: boolean;
 	taskHeading: string;
 	openOnStartup: boolean;
+	theme: OrbitTheme;
+	groundImage: string;
 }
+
+export type OrbitTheme = "orbit" | "balloons";
 
 export const DEFAULT_SETTINGS: OrbitSettings = {
 	projectFolder: "Projects",
@@ -26,6 +30,8 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	addDoneDate: true,
 	taskHeading: "Tasks",
 	openOnStartup: false,
+	theme: "orbit",
+	groundImage: "",
 };
 
 export class OrbitSettingTab extends PluginSettingTab {
@@ -77,8 +83,10 @@ export class OrbitSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Hidden statuses")
-			.setDesc("Projects whose frontmatter `status` is one of these are hidden from the board (comma-separated).")
+			.setName("Archive statuses")
+			.setDesc(
+				"Projects whose frontmatter `status` is one of these go to the Archive instead of the board (comma-separated). The Archive button in a project always uses `archived`."
+			)
 			.addText((t) =>
 				t.setValue(s.hiddenStatuses).onChange(async (v) => {
 					s.hiddenStatuses = v;
@@ -87,6 +95,35 @@ export class OrbitSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl).setName("Board").setHeading();
+
+		new Setting(containerEl)
+			.setName("Theme")
+			.setDesc("Orbit: circles with a progress ring. Balloons: each project is a balloon floating in a soft sky.")
+			.addDropdown((d) =>
+				d
+					.addOption("orbit", "Orbit")
+					.addOption("balloons", "Balloons")
+					.setValue(s.theme)
+					.onChange(async (v) => {
+						s.theme = v as OrbitTheme;
+						await save();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Bottom image (balloons theme)")
+			.setDesc(
+				"Optional picture along the bottom of the board, e.g. a landscape or skyline. Give a vault path or [[link]] to an image (best a wide PNG with a transparent sky). Empty = simple hills."
+			)
+			.addText((t) =>
+				t
+					.setPlaceholder("Attachments/skyline.png")
+					.setValue(s.groundImage)
+					.onChange(async (v) => {
+						s.groundImage = v.trim();
+						await save();
+					})
+			);
 
 		new Setting(containerEl)
 			.setName("Tasks per project")

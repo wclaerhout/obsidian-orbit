@@ -4,7 +4,11 @@ A morning overview of your projects in Obsidian. Each project gets a circle with
 
 ![Board](docs/board.png)
 
-Click a circle to see all of a project's tasks, its deadline and description, and to add a new task:
+There are two themes: **Orbit** (above) and **Balloons**, where each project is a balloon floating in a soft sky:
+
+![Balloons theme](docs/balloons.png)
+
+Click a circle or balloon to see all of a project's tasks, its deadline and description, and to add a new task:
 
 ![Project panel](docs/project-panel.png)
 
@@ -20,6 +24,30 @@ BRAT checks for new versions, so updates arrive by themselves.
 ### Manual install
 
 Download `main.js`, `manifest.json` and `styles.css` from the latest [release](../../releases) and put them in `<your vault>/.obsidian/plugins/orbit/`.
+
+## Archive
+
+When a project is finished, open it and press **Archive**. (If every task in a project is ticked, an Archive button also appears right on its card.) It disappears from the board and goes to the **Archive**, which you open with the button at the top right. There you can still open it, filter it, or press **Restore** to put it back.
+
+Archiving only changes the project note's frontmatter:
+
+```yaml
+status: archived
+archived-on: 2026-12-17
+```
+
+So you can also archive a project by typing that yourself. Restoring sets `status: active`.
+
+![Archive](docs/archive.png)
+
+## Themes
+
+Pick a theme in the settings:
+
+- **Orbit**: a circle per project with a ring that fills up as tasks get done.
+- **Balloons**: each project is a balloon with a string. There's a light sky, soft hills along the bottom, and a slow bob (which stops if your system asks for reduced motion). A thin bar under the title shows progress.
+
+In the Balloons theme you can set a **bottom image** of your own (any image in your vault, ideally a wide PNG with a transparent sky) to replace the hills.
 
 ## How Orbit finds your projects
 
@@ -69,7 +97,7 @@ icon: ⚗️                  # emoji, used when there is no image
 color: "#4caf7d"          # ring/initials color (default: picked from the name)
 description: One-line goal of the project
 deadline: 2027-01-30
-status: active            # "done" and "archived" are hidden; "paused" is dimmed
+status: active            # "archived" (and "done") go to the Archive; "paused" is dimmed
 pinned: true              # always at the top
 order: 1                  # manual sort order (lower first)
 title: Nicer display name
@@ -84,7 +112,8 @@ Without `image`, Orbit uses the first image embedded in the note. Without that, 
 
 - Project folder and project tag
 - Collect tasks from the whole project folder
-- Hidden statuses
+- Archive statuses (which `status` values count as archived)
+- Theme (Orbit or Balloons) and an optional bottom image
 - Number of tasks per project, and the "due soon" window
 - Open the board when Obsidian starts (nice for mornings)
 - Date style (Tasks or Dataview), whether to add a done date, and the heading for new tasks

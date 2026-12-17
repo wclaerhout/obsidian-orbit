@@ -1,7 +1,7 @@
 import { Modal, Notice, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
 import { Project, addTask } from "./projects";
-import { dueLabel, renderCircle, renderTaskRow } from "./view";
+import { OrbitView, dueLabel, renderAvatar, renderTaskRow } from "./view";
 
 /** Detail panel for one project: all tasks, deadline, and a box to add a task. */
 export class ProjectModal extends Modal {
@@ -9,7 +9,12 @@ export class ProjectModal extends Modal {
 	private draftDate = "";
 	private doneOpen = false;
 
-	constructor(private plugin: OrbitPlugin, public project: Project, private onClosed: () => void) {
+	constructor(
+		private plugin: OrbitPlugin,
+		public project: Project,
+		private view: OrbitView,
+		private onClosed: () => void
+	) {
 		super(plugin.app);
 		this.modalEl.addClass("orbit-modal");
 	}
@@ -36,7 +41,7 @@ export class ProjectModal extends Modal {
 		el.style.setProperty("--orbit-color", p.color);
 
 		const head = el.createDiv({ cls: "orbit-modal-head" });
-		renderCircle(head, p, 72);
+		renderAvatar(head, p, s.theme, s.theme === "balloons" ? 60 : 72, 0, false);
 		const info = head.createDiv({ cls: "orbit-modal-info" });
 		info.createDiv({ cls: "orbit-modal-title", text: p.name });
 		const meta = info.createDiv({ cls: "orbit-card-meta" });
@@ -50,12 +55,25 @@ export class ProjectModal extends Modal {
 		if (p.status) meta.createSpan({ cls: "orbit-chip is-status", text: p.status });
 		if (p.description) info.createDiv({ cls: "orbit-modal-desc", text: p.description });
 
-		const openBtn = head.createEl("button", { cls: "orbit-open-note" });
+		const actions = head.createDiv({ cls: "orbit-modal-actions" });
+		const openBtn = actions.createEl("button", { cls: "orbit-open-note" });
 		setIcon(openBtn.createSpan(), "file-text");
 		openBtn.createSpan({ text: "Open note" });
 		openBtn.addEventListener("click", async () => {
 			this.close();
 			await this.app.workspace.getLeaf(false).openFile(p.file);
+		});
+		const archBtn = actions.createEl("button", { cls: "orbit-open-note orbit-archive-btn" });
+		setIcon(archBtn.createSpan(), p.archived ? "rotate-ccw" : "archive");
+		archBtn.createSpan({ text: p.archived ? "Restore" : "Archive" });
+		archBtn.setAttribute(
+			"aria-label",
+			p.archived ? "Put this project back on the board" : "Project finished: move it off the board into the archive"
+		);
+		archBtn.addEventListener("click", async () => {
+			this.close();
+			if (p.archived) await this.view.restore(p);
+			else await this.view.archive(p);
 		});
 
 		// Quick add
