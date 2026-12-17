@@ -105,4 +105,4 @@ npm run build   # type-check and production build
 
 For development, symlink this folder into `<vault>/.obsidian/plugins/orbit`. The *Hot Reload* plugin then reloads Orbit whenever you save.
 
-To release, bump `version` in `manifest.json` and `package.json`, add it to `versions.json`, commit, then push a tag with the same version (for example `git tag 0.1.1 && git push --tags`). GitHub Actions builds the plugin and attaches the files to the release.
+To release, bump `version` in `manifest.json` and `package.json`, add it to `versions.json`, and push to `main`. GitHub Actions sees the new version, builds the plugin, creates the tag and release, and attaches `main.js`, `manifest.json` and `styles.css`. (Pushing a tag by hand works too, and you can re-run the workflow from the Actions tab.)

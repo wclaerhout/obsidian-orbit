@@ -1,17 +1,20 @@
 name: Release
 
-# Push a tag like 0.1.0 (same as the version in manifest.json) to publish a release.
+# A release is published automatically when the version in manifest.json changes on main
+# (it creates the tag itself), or when you push a tag like 0.1.1 by hand.
 # BRAT and Obsidian install the plugin from the files attached to that release.
 on:
   push:
-    tags:
-      - "*"
+    branches: [main]
+    paths: [manifest.json, .github/workflows/release.yml]
+    tags: ["*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,14 +22,33 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Create release
+      - name: Read version
+        id: v
+        run: echo "version=$(node -p "require('./manifest.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Skip if this version is already released
+        id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
+          if gh release view "${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release ${{ steps.v.outputs.version }} already exists, nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.check.outputs.exists == 'false'
+        run: npm test
+      - if: steps.check.outputs.exists == 'false'
+        run: npm run build
+      - name: Create release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.v.outputs.version }}" \
+            --target "${GITHUB_SHA}" \
+            --title "${{ steps.v.outputs.version }}" \
             --generate-notes \
             main.js manifest.json styles.css
