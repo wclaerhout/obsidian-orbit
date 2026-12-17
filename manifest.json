@@ -1,0 +1,10 @@
+{
+	"id": "orbit",
+	"name": "Orbit",
+	"version": "0.1.0",
+	"minAppVersion": "1.5.0",
+	"description": "A morning overview of your projects: one circle per project with its top to-dos, deadlines and progress.",
+	"author": "Ward Claerhout",
+	"authorUrl": "https://github.com/wclaerhout",
+	"isDesktopOnly": false
+}

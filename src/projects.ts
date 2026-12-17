@@ -1,0 +1,225 @@
+import { App, TFile, TFolder, getAllTags, moment } from "obsidian";
+import type { OrbitSettings } from "./settings";
+import {
+	ParsedTask,
+	compareTasks,
+	insertTask,
+	makeTaskLine,
+	normalizeDate,
+	parseTasks,
+	setTaskDone,
+} from "./parse";
+
+export interface Task extends ParsedTask {
+	file: TFile;
+}
+
+export interface Project {
+	file: TFile;
+	name: string;
+	/** Folder whose notes also belong to this project (subfolder projects only). */
+	folder?: TFolder;
+	imageUrl?: string;
+	icon?: string;
+	color: string;
+	description?: string;
+	deadline?: string;
+	status?: string;
+	pinned: boolean;
+	order?: number;
+	open: Task[];
+	done: Task[];
+	/** Earliest of the project deadline and any open task's due date. */
+	nextDate?: string;
+}
+
+const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"];
+const FOLDER_NOTE_NAMES = ["index", "readme", "_index"];
+
+export function today(): string {
+	return moment().format("YYYY-MM-DD");
+}
+
+/** Find all project notes in the vault. */
+export function findProjectFiles(app: App, s: OrbitSettings): { file: TFile; folder?: TFolder }[] {
+	const found = new Map<string, { file: TFile; folder?: TFolder }>();
+	const root = s.projectFolder;
+	const tag = s.projectTag.toLowerCase();
+
+	for (const file of app.vault.getMarkdownFiles()) {
+		const cache = app.metadataCache.getFileCache(file);
+		const fm = cache?.frontmatter ?? {};
+		if (fm.orbit === false || fm.orbit === "hide") continue;
+
+		const parent = file.parent;
+		if (root && parent) {
+			// Note directly inside the project folder.
+			if (parent.path === root) {
+				found.set(file.path, { file });
+				continue;
+			}
+			// Folder note of a direct subfolder: Projects/X/X.md or Projects/X/index.md
+			if (parent.parent?.path === root) {
+				const base = file.basename.toLowerCase();
+				if (base === parent.name.toLowerCase() || FOLDER_NOTE_NAMES.includes(base)) {
+					const key = parent.path;
+					const existing = found.get(key);
+					// Prefer the note named like the folder over index/README.
+					if (!existing || base === parent.name.toLowerCase()) {
+						found.set(key, { file, folder: parent });
+					}
+					continue;
+				}
+			}
+		}
+
+		if (tag && cache) {
+			const tags = (getAllTags(cache) ?? []).map((t) => t.replace(/^#/, "").toLowerCase());
+			const type = String(fm.type ?? fm.category ?? "").toLowerCase();
+			if (tags.includes(tag) || type === tag) {
+				if (![...found.values()].some((v) => v.file === file)) found.set(file.path, { file });
+			}
+		}
+	}
+	return [...found.values()];
+}
+
+function hashHue(s: string): number {
+	let h = 0;
+	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+	return h % 360;
+}
+
+function resolveImage(app: App, file: TFile, value: unknown): string | undefined {
+	if (typeof value !== "string" || !value.trim()) return undefined;
+	let v = value.trim();
+	if (/^https?:\/\//i.test(v)) return v;
+	v = v.replace(/^!?\[\[|\]\]$/g, "").split("|")[0];
+	const md = /^!?\[[^\]]*\]\(([^)]+)\)$/.exec(v);
+	if (md) v = md[1];
+	if (/^https?:\/\//i.test(v)) return v;
+	const dest = app.metadataCache.getFirstLinkpathDest(decodeURIComponent(v), file.path);
+	return dest ? app.vault.getResourcePath(dest) : undefined;
+}
+
+function firstEmbeddedImage(app: App, file: TFile): string | undefined {
+	const embeds = app.metadataCache.getFileCache(file)?.embeds ?? [];
+	for (const e of embeds) {
+		const link = e.link.split("|")[0].split("#")[0];
+		const ext = link.split(".").pop()?.toLowerCase() ?? "";
+		if (/^https?:\/\//i.test(link) && IMAGE_EXT.includes(ext)) return link;
+		const dest = app.metadataCache.getFirstLinkpathDest(link, file.path);
+		if (dest && IMAGE_EXT.includes(dest.extension.toLowerCase())) return app.vault.getResourcePath(dest);
+	}
+	return undefined;
+}
+
+function notesIn(folder: TFolder): TFile[] {
+	const out: TFile[] = [];
+	const walk = (f: TFolder) => {
+		for (const c of f.children) {
+			if (c instanceof TFile && c.extension === "md") out.push(c);
+			else if (c instanceof TFolder) walk(c);
+		}
+	};
+	walk(folder);
+	return out;
+}
+
+/** Read one project: metadata from frontmatter, tasks from its note(s). */
+export async function loadProject(
+	app: App,
+	s: OrbitSettings,
+	ref: { file: TFile; folder?: TFolder }
+): Promise<Project> {
+	const { file, folder } = ref;
+	const fm = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+	const name = String(fm.title ?? fm.name ?? (folder ? folder.name : file.basename));
+
+	const sources = folder && s.collectFolderTasks ? notesIn(folder) : [file];
+	// Project note first, so its tasks keep priority in "note order".
+	sources.sort((a, b) => (a === file ? -1 : b === file ? 1 : a.path.localeCompare(b.path)));
+
+	const all: Task[] = [];
+	for (const src of sources) {
+		const content = await app.vault.cachedRead(src);
+		for (const t of parseTasks(content)) all.push({ ...t, file: src });
+	}
+
+	const t = today();
+	const open = all
+		.filter((x) => x.status === "open" || x.status === "in-progress")
+		.sort(compareTasks<Task>(t, s.soonDays));
+	const done = all
+		.filter((x) => x.status === "done")
+		.sort((a, b) => (b.completed ?? "").localeCompare(a.completed ?? ""));
+
+	const deadline = normalizeDate(fm.deadline ?? fm.due);
+	const dates = [deadline, ...open.map((x) => x.due)].filter((d): d is string => !!d).sort();
+
+	const color = typeof fm.color === "string" && fm.color.trim() ? fm.color.trim() : `hsl(${hashHue(name)}, 55%, 55%)`;
+
+	return {
+		file,
+		name,
+		folder,
+		imageUrl:
+			resolveImage(app, file, fm.image ?? fm.cover ?? fm.banner ?? fm.thumbnail) ?? firstEmbeddedImage(app, file),
+		icon: typeof fm.icon === "string" ? fm.icon : undefined,
+		color,
+		description: typeof (fm.description ?? fm.summary ?? fm.goal) === "string" ? fm.description ?? fm.summary ?? fm.goal : undefined,
+		deadline,
+		status: fm.status !== undefined ? String(fm.status) : undefined,
+		pinned: fm.pinned === true,
+		order: typeof fm.order === "number" ? fm.order : undefined,
+		open,
+		done,
+		nextDate: dates[0],
+	};
+}
+
+export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Project[]> {
+	const hidden = s.hiddenStatuses
+		.split(",")
+		.map((x) => x.trim().toLowerCase())
+		.filter(Boolean);
+	const refs = findProjectFiles(app, s);
+	const projects = await Promise.all(refs.map((r) => loadProject(app, s, r)));
+	return projects
+		.filter((p) => !p.status || !hidden.includes(p.status.toLowerCase()))
+		.sort((a, b) => {
+			if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+			const oa = a.order ?? Infinity;
+			const ob = b.order ?? Infinity;
+			if (oa !== ob) return oa - ob;
+			if (a.nextDate !== b.nextDate) {
+				if (!a.nextDate) return 1;
+				if (!b.nextDate) return -1;
+				return a.nextDate < b.nextDate ? -1 : 1;
+			}
+			return a.name.localeCompare(b.name);
+		});
+}
+
+/** Tick or untick a task in its note. Throws if the line changed in the meantime. */
+export async function toggleTask(app: App, s: OrbitSettings, task: Task, done: boolean): Promise<void> {
+	await app.vault.process(task.file, (data) => {
+		const eol = data.includes("\r\n") ? "\r\n" : "\n";
+		const lines = data.split(/\r?\n/);
+		let idx = lines[task.line] === task.raw ? task.line : lines.indexOf(task.raw);
+		if (idx === -1) throw new Error("This task was changed in the note. Refresh the board and try again.");
+		lines[idx] = setTaskDone(lines[idx], done, today(), s.addDoneDate ? s.dateStyle : "none");
+		return lines.join(eol);
+	});
+}
+
+/** Add a new task to the project note, under the configured heading. */
+export async function addTask(app: App, s: OrbitSettings, project: Project, text: string, due?: string): Promise<void> {
+	const line = makeTaskLine(text, due, s.dateStyle);
+	await app.vault.process(project.file, (data) => insertTask(data, line, s.taskHeading));
+}
+
+export async function openTask(app: App, task: Task): Promise<void> {
+	const leaf = app.workspace.getLeaf(false);
+	await leaf.openFile(task.file, { eState: { line: task.line } });
+}

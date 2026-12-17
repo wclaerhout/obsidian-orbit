@@ -1,0 +1,15 @@
+{
+	"compilerOptions": {
+		"module": "ESNext",
+		"target": "ES2020",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"noImplicitAny": true,
+		"isolatedModules": true,
+		"importHelpers": false,
+		"allowSyntheticDefaultImports": true,
+		"lib": ["DOM", "ES2020", "ES2021.String"],
+		"types": ["node"]
+	},
+	"include": ["src/**/*.ts", "test/**/*.ts"]
+}
