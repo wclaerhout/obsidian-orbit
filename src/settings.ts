@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type OrbitPlugin from "./main";
 import type { DateStyle } from "./parse";
+import type { CiteFormat } from "./cite";
 
 export interface OrbitSettings {
 	projectFolder: string;
@@ -13,6 +14,12 @@ export interface OrbitSettings {
 	addDoneDate: boolean;
 	taskHeading: string;
 	openOnStartup: boolean;
+	/** Folder with literature notes; empty = look for a usual name (Literature, References, ...). */
+	literatureFolder: string;
+	/** Format of "Copy citekeys". */
+	citeFormat: CiteFormat;
+	/** Zotero collection that holds one collection per project. */
+	zoteroParent: string;
 }
 
 export const DEFAULT_SETTINGS: OrbitSettings = {
@@ -26,6 +33,9 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	addDoneDate: true,
 	taskHeading: "Tasks",
 	openOnStartup: false,
+	literatureFolder: "",
+	citeFormat: "latex",
+	zoteroParent: "Orbit",
 };
 
 export class OrbitSettingTab extends PluginSettingTab {
@@ -162,6 +172,52 @@ export class OrbitSettingTab extends PluginSettingTab {
 					s.taskHeading = v.trim() || "Tasks";
 					await save();
 				})
+			);
+
+		new Setting(containerEl).setName("Papers").setHeading();
+
+		new Setting(containerEl)
+			.setName("Literature folder")
+			.setDesc(
+				'Where your paper notes are (for example from Zotero Integration). Leave empty to use a folder called Literature, References, Papers or Zotero. A linked note with a "citekey" property always counts as a paper.'
+			)
+			.addText((t) =>
+				t
+					.setPlaceholder("Literature")
+					.setValue(s.literatureFolder)
+					.onChange(async (v) => {
+						s.literatureFolder = v.trim();
+						await save();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Copy citekeys as")
+			.setDesc("What the Copy citekeys button puts on the clipboard.")
+			.addDropdown((d) =>
+				d
+					.addOption("latex", "LaTeX: \\cite{a, b}")
+					.addOption("pandoc", "Markdown / Pandoc: [@a; @b]")
+					.setValue(s.citeFormat)
+					.onChange(async (v) => {
+						s.citeFormat = v as "latex" | "pandoc";
+						await save();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Zotero collection")
+			.setDesc(
+				'"Make Zotero collection" puts each project\'s papers in a collection inside this one (for example Orbit/QDsynthesis). Needs Zotero with Better BibTeX running. The project collection is refilled each time, so keep your own collections elsewhere.'
+			)
+			.addText((t) =>
+				t
+					.setPlaceholder("Orbit")
+					.setValue(s.zoteroParent)
+					.onChange(async (v) => {
+						s.zoteroParent = v.trim() || "Orbit";
+						await save();
+					})
 			);
 	}
 }

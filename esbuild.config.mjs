@@ -6,11 +6,12 @@ const mode = process.argv[2];
 if (mode === "test") {
 	// Bundle the unit tests (parse.ts has no Obsidian imports).
 	await esbuild.build({
-		entryPoints: ["test/parse.test.ts"],
+		entryPoints: ["test/parse.test.ts", "test/cite.test.ts"],
 		bundle: true,
 		platform: "node",
 		format: "esm",
-		outfile: ".test-build/parse.test.mjs",
+		outdir: ".test-build",
+		outExtension: { ".js": ".mjs" },
 		logLevel: "info",
 	});
 	process.exit(0);

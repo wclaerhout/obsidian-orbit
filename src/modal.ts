@@ -2,12 +2,15 @@ import { Modal, Notice, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
 import { Project, addTask } from "./projects";
 import { OrbitView, dueLabel, renderCircle, renderTaskRow } from "./view";
+import { collectPapers, sendToZotero, zoteroLink } from "./papers";
+import { citeString } from "./cite";
 
 /** Detail panel for one project: all tasks, deadline, and a box to add a task. */
 export class ProjectModal extends Modal {
 	private draftText = "";
 	private draftDate = "";
 	private doneOpen = false;
+	private papersOpen = false;
 
 	constructor(
 		private plugin: OrbitPlugin,
@@ -124,6 +127,71 @@ export class ProjectModal extends Modal {
 			for (const t of p.done.slice(0, 50)) {
 				renderTaskRow(this.plugin, det, t, { showSource: t.file !== p.file, onOpen: () => this.close() });
 			}
+		}
+
+		this.renderPapers(el, p);
+	}
+
+	/** The papers this project links to, with Copy citekeys and Make Zotero collection. */
+	private renderPapers(el: HTMLElement, p: Project): void {
+		const s = this.plugin.settings;
+		const papers = collectPapers(this.app, s, p);
+		if (!papers.length) return;
+		const keys = papers.map((x) => x.citekey);
+
+		const det = el.createEl("details", { cls: "orbit-section orbit-papers" });
+		det.open = this.papersOpen;
+		det.addEventListener("toggle", () => (this.papersOpen = det.open));
+		det.createEl("summary", { cls: "orbit-section-title", text: `Papers (${papers.length})` });
+
+		const bar = det.createDiv({ cls: "orbit-papers-bar" });
+		const copy = bar.createEl("button", { cls: "orbit-open-note" });
+		setIcon(copy.createSpan(), "copy");
+		copy.createSpan({ text: "Copy citekeys" });
+		copy.setAttribute("aria-label", s.citeFormat === "pandoc" ? "As [@a; @b]" : "As \\cite{a, b}");
+		copy.addEventListener("click", async () => {
+			try {
+				await navigator.clipboard.writeText(citeString(keys, s.citeFormat));
+				new Notice(`Copied ${keys.length} ${keys.length === 1 ? "citekey" : "citekeys"}`);
+			} catch {
+				new Notice("Orbit: could not copy to the clipboard.");
+			}
+		});
+		const zot = bar.createEl("button", { cls: "orbit-open-note" });
+		setIcon(zot.createSpan(), "folder-plus");
+		zot.createSpan({ text: "Make Zotero collection" });
+		zot.setAttribute("aria-label", `Fill the Zotero collection ${s.zoteroParent}/${p.name} with these papers (replaces what is in it)`);
+		zot.addEventListener("click", async () => {
+			zot.disabled = true;
+			try {
+				const dir = this.plugin.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.plugin.manifest.id}`;
+				const path = await sendToZotero(this.app, dir, s.zoteroParent, p.name, keys);
+				new Notice(`Sent ${keys.length} ${keys.length === 1 ? "paper" : "papers"} to the Zotero collection ${path}.`);
+			} catch (err) {
+				new Notice(`Orbit: ${(err as Error).message}`, 8000);
+			} finally {
+				zot.disabled = false;
+			}
+		});
+
+		for (const paper of papers) {
+			const row = det.createDiv({ cls: "orbit-paper" });
+			const main = row.createDiv({ cls: "orbit-paper-main" });
+			const title = main.createEl("a", { cls: "orbit-paper-title", text: paper.title, href: "#" });
+			title.addEventListener("click", async (e) => {
+				e.preventDefault();
+				this.close();
+				await this.app.workspace.getLeaf(false).openFile(paper.file);
+			});
+			const meta = main.createDiv({ cls: "orbit-task-meta" });
+			const by = [paper.authors, paper.year].filter(Boolean).join(" ");
+			if (by) meta.createSpan({ cls: "orbit-chip", text: by });
+			meta.createSpan({ cls: "orbit-chip is-source", text: "@" + paper.citekey });
+			if (paper.readOn !== undefined) {
+				meta.createSpan({ cls: "orbit-chip", text: paper.readOn ? `read ${moment(paper.readOn).format("D MMM")}` : "read" });
+			} else if (paper.toRead) meta.createSpan({ cls: "orbit-chip is-soon", text: "to read" });
+			const z = row.createEl("a", { cls: "orbit-paper-zotero", text: "Zotero", href: zoteroLink(paper.citekey) });
+			z.setAttribute("aria-label", "Open in Zotero");
 		}
 	}
 }

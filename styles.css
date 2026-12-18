@@ -438,3 +438,40 @@ details.orbit-done summary {
 	filter: none;
 	opacity: 1;
 }
+
+/* Papers in the project panel */
+.orbit-papers-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 8px;
+}
+.orbit-paper {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 5px 6px;
+	border-radius: var(--radius-s);
+}
+.orbit-paper:hover {
+	background: var(--background-modifier-hover);
+}
+.orbit-paper-main {
+	flex: 1;
+	min-width: 0;
+}
+.orbit-paper-title {
+	color: var(--text-normal);
+	text-decoration: none;
+	font-size: var(--font-ui-small);
+}
+.orbit-paper-title:hover {
+	color: var(--text-accent);
+	text-decoration: underline;
+}
+.orbit-paper-zotero {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-accent);
+	white-space: nowrap;
+	padding-top: 2px;
+}
