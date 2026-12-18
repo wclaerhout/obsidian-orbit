@@ -22,6 +22,12 @@ export interface OrbitSettings {
 	citeFormat: CiteFormat;
 	/** Zotero collection that holds one collection per project. */
 	zoteroParent: string;
+	/** Notes in a folder with this name (inside a project folder) are meetings. */
+	meetingFolder: string;
+	/** Notes with this tag are meetings. */
+	meetingTag: string;
+	/** Kind shown on the board ("all" = every project); remembered between sessions. */
+	boardFilter: string;
 	/** Tasks picked for today (at most 3). Only valid on that date; empty again the next day. */
 	today: { date: string; keys: string[] };
 }
@@ -33,7 +39,7 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	topTasks: 3,
 	soonDays: 7,
 	hiddenStatuses: "done, archived",
-	kinds: "main, tool, side, teaching",
+	kinds: "main, teaching, tool, side",
 	dateStyle: "tasks",
 	addDoneDate: true,
 	taskHeading: "Tasks",
@@ -41,6 +47,9 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	literatureFolder: "",
 	citeFormat: "latex",
 	zoteroParent: "Orbit",
+	meetingFolder: "Meetings",
+	meetingTag: "meeting",
+	boardFilter: "all",
 	today: { date: "", keys: [] },
 };
 
@@ -109,7 +118,7 @@ export class OrbitSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Project kinds")
 			.setDesc(
-				"Your own labels for projects, comma-separated. The board shows them in this order, so projects of the first kind come first. Pick a project's kind in its panel, or write `kind: main` in its frontmatter. Projects without a kind come last; pinned projects always come first."
+				"Your own labels for projects, comma-separated. The board groups projects by kind, in this order. Pick a project's kind in its panel, or write `kind: main` in its frontmatter. Projects without a kind come last; pinned projects always come first."
 			)
 			.addText((t) =>
 				t.setPlaceholder("main, tool, side, teaching").setValue(s.kinds).onChange(async (v) => {
@@ -152,6 +161,32 @@ export class OrbitSettingTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(s.openOnStartup).onChange(async (v) => {
 					s.openOnStartup = v;
+					await save();
+				})
+			);
+
+		new Setting(containerEl).setName("Meetings").setHeading();
+
+		new Setting(containerEl)
+			.setName("Meetings folder")
+			.setDesc(
+				"Notes in a folder with this name, inside a project folder, are meetings. Their date comes from the `date` property or from a date at the start of the file name. They show up in Coming up and on the timeline."
+			)
+			.addText((t) =>
+				t.setPlaceholder("Meetings").setValue(s.meetingFolder).onChange(async (v) => {
+					s.meetingFolder = v.trim();
+					await save();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Meeting tag")
+			.setDesc(
+				"Notes with this tag are meetings too, wherever they are in the project folder. A meeting note outside the project folder can point to its project with a `project` property, like project: \"[[QDsynthesis]]\"."
+			)
+			.addText((t) =>
+				t.setPlaceholder("meeting").setValue(s.meetingTag).onChange(async (v) => {
+					s.meetingTag = v.trim().replace(/^#/, "");
 					await save();
 				})
 			);

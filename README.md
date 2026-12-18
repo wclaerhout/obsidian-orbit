@@ -15,9 +15,12 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 ## What it does
 
 - **Board**: one circle per project, with a progress ring and its top tasks. Tick tasks right on the board.
+- **Kinds**: give each project a kind in its panel (Main, Teaching, Tool, Side, or **+** for your own). The board groups projects by kind under a small header, in the order of the list in the settings. The buttons above the board show one kind at a time; Orbit remembers your choice.
+- **Pin**: the pin on a card keeps that project at the very top, above main work, until you unpin it.
 - **Today**: star up to three tasks (hover a task). They show above the cards and reset the next day.
+- **Coming up**: a side panel with your next meeting on top and, day by day, the meetings, deadlines and due tasks of the next six weeks. Overdue tasks come first. It follows the kind filter of the board. Click an item to open it.
+- **Timeline**: one row per project, from last week to six weeks ahead, with a mark for every meeting, deadline and due task. Click a mark to see what it is.
 - **Project panel**: click a circle for the project's Vision, all tasks, the deadline, and a box to add a task.
-- **Kinds**: give each project a kind in its panel (Main, Tool, Side, Teaching, or **+** for your own). The board shows main work first, then tools, and so on, in the order of the list in the settings.
 - **Steps and later**: in a numbered list only the next step is on the board; tasks with a future start date wait until that day. The panel lists them under **Later**, with what they wait for.
 - **Papers**: the panel lists the papers a project links to.
   - **Copy citekeys** gives you `\cite{…}` or `[@…]`.
@@ -61,6 +64,26 @@ A task with numbered steps under it appears once its steps are done. Anything ne
 - [ ] Ask ESA for a launch slot [start:: 2027-01-11]     or  🛫 2027-01-11
 ```
 
+**Meetings.** A note in a project's `Meetings` folder, or any note tagged `#meeting`, is a meeting. Its date comes from the `date` property, or from a date at the start of the file name. `time` and `attendees` are optional and show in Coming up. Checkboxes in a meeting note are tasks of the project like any other.
+
+```markdown
+---
+date: 2027-01-08
+time: "14:00"
+attendees: [Michiel Stock, Maxime Van Haeverbeke]
+tags: [meeting]
+---
+# Promotor meeting
+
+## Decisions
+-
+
+## Action points
+- [ ] Send the coverage plot
+```
+
+A meeting note outside the project folder can point to its project with `project: "[[QDsynthesis]]"`.
+
 **Vision.** A `## Vision` section in the project note is shown large at the top of the project panel, so the why sits above the to-dos.
 
 **Papers** are linked notes with a `citekey` property, or notes in a folder called `Literature`, `References`, `Papers` or `Zotero`.
@@ -71,12 +94,14 @@ A task with numbered steps under it appears once its steps are done. Anything ne
 image: moon.svg        # or icon: an emoji; otherwise initials
 description: A small research station near the lunar south pole.
 deadline: 2027-03-01
-kind: main             # main, tool, side, teaching, or your own; sets the board order
-pinned: true           # always first on the board
+kind: main             # main, teaching, tool, side, or your own; groups the board
+pinned: true           # always at the top (the pin on the card)
 status: archived       # set by the Archive button
 ```
 
 The `example/` folder has two sample projects to try.
+
+**What Orbit changes in your notes.** It ticks checkboxes, adds tasks under your Tasks heading, and sets a few properties: `kind`, `pinned`, and `status`/`archived-on` (Archive and Restore). It never changes anything else.
 
 ## Development
 

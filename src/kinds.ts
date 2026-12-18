@@ -52,3 +52,21 @@ export function compareKinds(order: string[], a: string | undefined, b: string |
 export function kindChoices(order: string[], current: string | undefined): string[] {
 	return current && !order.includes(current) ? [...order, current] : order;
 }
+
+/** Section titles for the default kinds; other kinds show as written ("hobby" -> "Hobby"). */
+const SECTION_TITLES: Record<string, string> = { main: "Main work", teaching: "Teaching", tool: "Tools", side: "Side projects" };
+
+/** The title of a board section or filter button for a kind; no kind -> "Other". */
+export function sectionTitle(kind: string | undefined): string {
+	if (!kind) return "Other";
+	return SECTION_TITLES[kind] ?? kindLabel(kind);
+}
+
+/**
+ * The kinds that have projects, in board order: listed kinds first (in the order of the
+ * settings), then other kinds alphabetically, then "no kind" (undefined) last.
+ */
+export function kindsInUse(order: string[], kinds: (string | undefined)[]): (string | undefined)[] {
+	const uniq = [...new Set(kinds)];
+	return uniq.sort((a, b) => compareKinds(order, a, b));
+}

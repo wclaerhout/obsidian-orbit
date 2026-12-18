@@ -1,9 +1,10 @@
 import { ItemView, Notice, WorkspaceLeaf, debounce, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
-import { Project, Task, archiveProject, loadAllProjects, openTask, restoreProject, today, toggleTask } from "./projects";
+import { Project, Task, archiveProject, loadAllProjects, openTask, restoreProject, setPinned, today, toggleTask } from "./projects";
 import { addDays, daysBetween } from "./parse";
 import { ProjectModal } from "./modal";
-import { kindLabel } from "./kinds";
+import { kindsInUse, parseKinds, sectionTitle } from "./kinds";
+import { Ev, asSources, eventsOf, eventMark, legend, passesKind, relLabel, withLine } from "./schedule";
 
 export const VIEW_TYPE_ORBIT = "orbit-project-board";
 
@@ -202,13 +203,17 @@ function iconButton(parent: HTMLElement, icon: string, label: string, cls = "orb
 }
 
 export class OrbitView extends ItemView {
-	private gridEl!: HTMLElement;
+	private bodyEl!: HTMLElement;
 	private todayEl!: HTMLElement;
 	private statsEl!: HTMLElement;
+	private filtersEl!: HTMLElement;
 	private archiveBtn!: HTMLButtonElement;
+	private timelineBtn!: HTMLButtonElement;
+	private comingBtn!: HTMLButtonElement;
 	private searchEl!: HTMLInputElement;
 	private filter = "";
 	private showArchive = false;
+	private mode: "board" | "timeline" = "board";
 	private projects: Project[] = [];
 	private openModal: ProjectModal | null = null;
 	private renderToken = 0;
@@ -234,21 +239,27 @@ export class OrbitView extends ItemView {
 		root.empty();
 		root.addClass("orbit-view");
 
+		// One slim row: the date and counts on the left, the tools on the right.
 		const header = root.createDiv({ cls: "orbit-header" });
-		const titles = header.createDiv({ cls: "orbit-titles" });
-		const hour = moment().hour();
-		const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-		titles.createDiv({ cls: "orbit-greeting", text: greet });
-		titles.createDiv({ cls: "orbit-date", text: moment().format("dddd D MMMM") });
-		this.statsEl = titles.createDiv({ cls: "orbit-stats" });
+		const left = header.createDiv({ cls: "orbit-titles" });
+		left.createDiv({ cls: "orbit-date", text: moment().format("dddd D MMMM") });
+		this.statsEl = left.createDiv({ cls: "orbit-stats" });
 
 		const tools = header.createDiv({ cls: "orbit-tools" });
 		this.searchEl = tools.createEl("input", { type: "search", cls: "orbit-search", attr: { placeholder: "Filter projects…" } });
 		this.searchEl.addEventListener("input", () => {
 			this.filter = this.searchEl.value.trim().toLowerCase();
-			this.renderGrid();
+			this.renderBody();
 		});
-		this.archiveBtn = tools.createEl("button", { cls: "orbit-archive-toggle" });
+		this.timelineBtn = iconButton(tools, "calendar-range", "Timeline", "orbit-tool");
+		this.timelineBtn.addEventListener("click", () => {
+			this.mode = this.mode === "timeline" ? "board" : "timeline";
+			this.showArchive = false;
+			this.renderAll();
+		});
+		this.comingBtn = tools.createEl("button", { cls: "orbit-tool" });
+		this.comingBtn.addEventListener("click", () => void this.plugin.activateComingUp());
+		this.archiveBtn = tools.createEl("button", { cls: "orbit-tool orbit-archive-toggle" });
 		this.archiveBtn.addEventListener("click", () => {
 			this.showArchive = !this.showArchive;
 			this.renderAll();
@@ -257,8 +268,9 @@ export class OrbitView extends ItemView {
 		setIcon(refreshBtn, "refresh-cw");
 		refreshBtn.addEventListener("click", () => void this.refresh());
 
+		this.filtersEl = root.createDiv({ cls: "orbit-filters" });
 		this.todayEl = root.createDiv({ cls: "orbit-today" });
-		this.gridEl = root.createDiv({ cls: "orbit-grid" });
+		this.bodyEl = root.createDiv({ cls: "orbit-body" });
 
 		this.registerEvent(this.app.metadataCache.on("changed", () => this.requestRefresh()));
 		this.registerEvent(this.app.vault.on("rename", () => this.requestRefresh()));
@@ -293,19 +305,61 @@ export class OrbitView extends ItemView {
 			.sort((a, b) => (b.archivedOn ?? "").localeCompare(a.archivedOn ?? "") || a.name.localeCompare(b.name));
 	}
 
+	/** The kind filter, if it still names a kind that has projects; otherwise "all". */
+	private get kindFilter(): string {
+		const f = this.plugin.settings.boardFilter || "all";
+		if (f === "all") return f;
+		return this.active.some((p) => passesKind(p, f)) ? f : "all";
+	}
+
 	private renderAll(): void {
-		const s = this.plugin.settings;
 		const root = this.contentEl;
 		root.toggleClass("is-archive", this.showArchive);
+		root.toggleClass("is-timeline", this.mode === "timeline" && !this.showArchive);
 
 		this.archiveBtn.empty();
 		const n = this.archived.length;
 		setIcon(this.archiveBtn.createSpan({ cls: "orbit-btn-icon" }), this.showArchive ? "arrow-left" : "archive");
 		this.archiveBtn.createSpan({ text: this.showArchive ? "Back to board" : n ? `Archive (${n})` : "Archive" });
+		this.timelineBtn.toggleClass("is-active", this.mode === "timeline" && !this.showArchive);
+		this.timelineBtn.setAttribute("aria-pressed", String(this.mode === "timeline" && !this.showArchive));
+
+		this.comingBtn.empty();
+		setIcon(this.comingBtn.createSpan({ cls: "orbit-btn-icon" }), "calendar-days");
+		this.comingBtn.createSpan({ text: "Coming up" });
+		const t = today();
+		const week = eventsOf(asSources(this.active.filter((p) => passesKind(p, this.kindFilter))), t, addDays(t, 7)).length;
+		if (week) this.comingBtn.createSpan({ cls: "orbit-count", text: String(week) });
 
 		this.renderStats();
+		this.renderFilters();
 		this.renderToday();
-		this.renderGrid();
+		this.renderBody();
+	}
+
+	/** All, then one button per kind that has projects, each with its count. */
+	private renderFilters(): void {
+		const el = this.filtersEl;
+		el.empty();
+		const kinds = kindsInUse(parseKinds(this.plugin.settings.kinds), this.active.map((p) => p.kind));
+		const show = !this.showArchive && (kinds.length > 1 || kinds[0] !== undefined);
+		el.toggle(show);
+		if (!show) return;
+		const current = this.kindFilter;
+		const add = (key: string, label: string, count: number) => {
+			const on = current === key;
+			const b = el.createEl("button", { cls: "orbit-filter" + (on ? " is-active" : ""), attr: { "aria-pressed": String(on) } });
+			b.createSpan({ text: label });
+			b.createSpan({ cls: "orbit-filter-count", text: String(count) });
+			b.addEventListener("click", async () => {
+				this.plugin.settings.boardFilter = key;
+				await this.plugin.saveSettings();
+				this.renderAll();
+				this.plugin.refreshComingUp();
+			});
+		};
+		add("all", "All", this.active.length);
+		for (const k of kinds) add(k ?? "none", sectionTitle(k), this.active.filter((p) => p.kind === k).length);
 	}
 
 	/** The tasks starred for today, across all projects, above the cards. */
@@ -325,9 +379,10 @@ export class OrbitView extends ItemView {
 		if (this.projects.length) void this.plugin.pruneToday(picked.map((x) => this.plugin.todayKey(x.t)));
 
 		const head = el.createDiv({ cls: "orbit-today-head" });
+		setIcon(head.createSpan({ cls: "orbit-today-icon" }), "star");
 		head.createSpan({ cls: "orbit-today-title", text: "Today" });
 		if (!picked.length) {
-			head.createSpan({ cls: "orbit-today-hint", text: "Pick up to three tasks for today with the star next to a task." });
+			head.createSpan({ cls: "orbit-today-hint", text: "Star up to three tasks to do today. The list starts empty again tomorrow." });
 			el.addClass("is-empty");
 			return;
 		}
@@ -369,14 +424,26 @@ export class OrbitView extends ItemView {
 		);
 	}
 
-	private renderGrid(): void {
+	/** Pinned projects first, then one group per kind in board order. Empty groups are left out. */
+	private groups(list: Project[]): { title: string; pinned?: boolean; projects: Project[] }[] {
+		const kinds = kindsInUse(parseKinds(this.plugin.settings.kinds), list.filter((p) => !p.pinned).map((p) => p.kind));
+		const out: { title: string; pinned?: boolean; projects: Project[] }[] = [];
+		const pinned = list.filter((p) => p.pinned);
+		if (pinned.length) out.push({ title: "Pinned", pinned: true, projects: pinned });
+		for (const k of kinds) out.push({ title: sectionTitle(k), projects: list.filter((p) => !p.pinned && p.kind === k) });
+		return out;
+	}
+
+	private renderBody(): void {
 		const s = this.plugin.settings;
-		this.gridEl.empty();
+		const body = this.bodyEl;
+		body.empty();
 
 		if (this.showArchive) {
+			const grid = body.createDiv({ cls: "orbit-grid" });
 			const list = this.archived.filter((p) => this.matches(p));
 			if (!list.length) {
-				const empty = this.gridEl.createDiv({ cls: "orbit-empty" });
+				const empty = grid.createDiv({ cls: "orbit-empty" });
 				empty.createDiv({ text: "The archive is empty." });
 				empty.createDiv({
 					cls: "orbit-empty-hint",
@@ -384,12 +451,12 @@ export class OrbitView extends ItemView {
 				});
 				return;
 			}
-			list.forEach((p) => this.renderArchivedCard(p));
+			list.forEach((p) => this.renderArchivedCard(grid, p));
 			return;
 		}
 
 		if (!this.active.length) {
-			const empty = this.gridEl.createDiv({ cls: "orbit-empty" });
+			const empty = body.createDiv({ cls: "orbit-empty" });
 			empty.createDiv({ text: "No projects found yet." });
 			empty.createDiv({
 				cls: "orbit-empty-hint",
@@ -400,24 +467,46 @@ export class OrbitView extends ItemView {
 			return;
 		}
 
-		this.active.filter((p) => this.matches(p)).forEach((p) => this.renderCard(p));
+		const visible = this.active.filter((p) => passesKind(p, this.kindFilter) && this.matches(p));
+		if (!visible.length) {
+			body.createDiv({ cls: "orbit-empty", text: "No projects match." });
+			return;
+		}
+		const groups = this.groups(visible);
+		if (this.mode === "timeline") return this.renderTimeline(body, groups);
+
+		// Without pins or kinds there is nothing to group: one plain grid, no headers.
+		const plain = groups.length === 1 && !groups[0].pinned && groups[0].title === "Other";
+		for (const g of groups) {
+			if (!plain) sectionHeader(body, g.title, g.projects.length, g.pinned);
+			const grid = body.createDiv({ cls: "orbit-grid" });
+			g.projects.forEach((p) => this.renderCard(grid, p));
+		}
 	}
 
-	private renderCard(p: Project): void {
+	private renderCard(parent: HTMLElement, p: Project): void {
 		const s = this.plugin.settings;
-		const card = this.gridEl.createDiv({ cls: "orbit-card" });
+		const card = parent.createDiv({ cls: "orbit-card" });
 		card.style.setProperty("--orbit-color", p.color);
 		if (p.status) card.dataset.status = p.status.toLowerCase();
+
+		const pin = card.createEl("button", {
+			cls: "clickable-icon orbit-pin-btn" + (p.pinned ? " is-pinned" : ""),
+			attr: { "aria-label": p.pinned ? "Unpin" : "Pin to the top", "aria-pressed": String(p.pinned) },
+		});
+		setIcon(pin, p.pinned ? "pin" : "pin");
+		pin.addEventListener("click", (e) => {
+			e.stopPropagation();
+			void this.togglePin(p);
+		});
 
 		const head = card.createDiv({ cls: "orbit-card-head" });
 		const avatar = renderCircle(head, p, 96);
 		const title = head.createDiv({ cls: "orbit-card-title", text: p.name });
-		if (p.pinned) setIcon(title.createSpan({ cls: "orbit-pin" }), "pin");
 		for (const el of [avatar, title]) el.addEventListener("click", () => this.showProject(p));
 
 		const meta = head.createDiv({ cls: "orbit-card-meta" });
 		const { done, total } = progressOf(p);
-		if (p.kind) meta.createSpan({ cls: "orbit-chip is-kind", text: kindLabel(p.kind) });
 		meta.createSpan({ text: total ? `${done}/${total} done` : "no tasks yet" });
 		if (p.deadline) {
 			const l = dueLabel(p.deadline, s.soonDays);
@@ -452,8 +541,8 @@ export class OrbitView extends ItemView {
 		}
 	}
 
-	private renderArchivedCard(p: Project): void {
-		const card = this.gridEl.createDiv({ cls: "orbit-card is-archived" });
+	private renderArchivedCard(parent: HTMLElement, p: Project): void {
+		const card = parent.createDiv({ cls: "orbit-card is-archived" });
 		card.style.setProperty("--orbit-color", p.color);
 		const head = card.createDiv({ cls: "orbit-card-head" });
 		const avatar = renderCircle(head, p, 64);
@@ -468,6 +557,123 @@ export class OrbitView extends ItemView {
 		const footer = card.createDiv({ cls: "orbit-card-footer" });
 		footer.createEl("button", { cls: "orbit-more", text: "Details" }).addEventListener("click", () => this.showProject(p));
 		iconButton(footer, "rotate-ccw", "Restore").addEventListener("click", () => void this.restore(p));
+	}
+
+	/**
+	 * One row per project, from a week ago to six weeks ahead, with a mark for every
+	 * meeting, deadline and due task. Click a mark to see what it is.
+	 */
+	private renderTimeline(body: HTMLElement, groups: { title: string; pinned?: boolean; projects: Project[] }[]): void {
+		const FROM = -7;
+		const TO = 42;
+		const span = TO - FROM + 1;
+		const t = today();
+		const start = addDays(t, FROM);
+		const end = addDays(t, TO);
+		const pct = (date: string) => `${((daysBetween(start, date) + 0.5) / span) * 100}%`;
+		const edge = (o: number) => `${((o - FROM) / span) * 100}%`;
+
+		const head = body.createDiv({ cls: "orbit-tl-head" });
+		head.createDiv({ cls: "orbit-tl-title", text: "Last week to six weeks ahead" });
+		legend(head);
+
+		const box = body.createDiv({ cls: "orbit-tl" });
+		const inner = box.createDiv({ cls: "orbit-tl-inner" });
+		const info = body.createDiv({ cls: "orbit-tl-info" });
+		info.createSpan({ cls: "orbit-tl-hint", text: "Click a mark to see what it is." });
+
+		// Weekends and Monday lines, drawn into every track.
+		const background = (track: HTMLElement, labels: boolean) => {
+			for (let o = FROM; o <= TO; o++) {
+				const d = moment(addDays(t, o));
+				if (d.day() === 0 || d.day() === 6) {
+					const we = track.createSpan({ cls: "orbit-tl-weekend" });
+					we.style.left = edge(o);
+					we.style.width = `${100 / span}%`;
+				}
+				if (d.day() === 1) {
+					track.createSpan({ cls: "orbit-tl-week" }).style.left = edge(o);
+					if (labels) {
+						const l = track.createSpan({ cls: "orbit-tl-label", text: d.format("D MMM") });
+						l.style.left = edge(o);
+					}
+				}
+			}
+			track.createSpan({ cls: "orbit-tl-now" }).style.left = pct(t);
+		};
+
+		const axis = inner.createDiv({ cls: "orbit-tl-row is-axis" });
+		axis.createDiv();
+		const axisTrack = axis.createDiv({ cls: "orbit-tl-track" });
+		background(axisTrack, true);
+		const nowLabel = axisTrack.createSpan({ cls: "orbit-tl-nowlabel", text: "Today" });
+		nowLabel.style.left = pct(t);
+
+		let selected: HTMLElement | null = null;
+		for (const g of groups) {
+			inner.createDiv({ cls: "orbit-tl-group", text: g.title });
+			for (const p of g.projects) {
+				const row = inner.createDiv({ cls: "orbit-tl-row" });
+				row.style.setProperty("--orbit-color", p.color);
+				const name = row.createEl("button", { cls: "orbit-tl-name" });
+				name.createSpan({ cls: "orbit-dot" });
+				name.createSpan({ text: p.name });
+				name.addEventListener("click", () => this.showProject(p));
+				const track = row.createDiv({ cls: "orbit-tl-track" });
+				background(track, false);
+
+				const events: Ev[] = eventsOf(asSources([p]), start, end);
+				const perDay = new Map<string, number>();
+				for (const e of events) perDay.set(e.date, (perDay.get(e.date) ?? 0) + 1);
+				const seen = new Map<string, number>();
+				for (const e of events) {
+					const i = seen.get(e.date) ?? 0;
+					seen.set(e.date, i + 1);
+					const dx = (i - ((perDay.get(e.date) ?? 1) - 1) / 2) * 12;
+					const m = track.createEl("button", { cls: "orbit-tl-mark", attr: { "aria-label": `${e.title}, ${moment(e.date).format("D MMM")}` } });
+					m.style.left = `calc(${pct(e.date)} + ${dx}px)`;
+					eventMark(m, e.type, p.color);
+					m.addEventListener("click", () => {
+						selected?.removeClass("is-selected");
+						selected = m;
+						m.addClass("is-selected");
+						this.renderEventInfo(info, e);
+					});
+				}
+			}
+		}
+	}
+
+	/** The box under the timeline: what a mark is, when, with whom, and a way to open it. */
+	private renderEventInfo(info: HTMLElement, e: Ev): void {
+		info.empty();
+		const t = today();
+		const kind = e.type === "meeting" ? "Meeting" : e.type === "deadline" ? "Deadline" : "Task due";
+		info.createDiv({
+			cls: "orbit-tl-when",
+			text: `${kind} · ${moment(e.date).format("dddd D MMMM")}${e.time ? `, ${e.time}` : ""} · ${relLabel(e.date, t)}`,
+		});
+		const line = info.createDiv({ cls: "orbit-tl-what" });
+		line.createSpan({ cls: "orbit-tl-what-title", text: e.title });
+		const w = withLine(e.meeting);
+		if (w) line.createSpan({ cls: "orbit-tl-with", text: ` ${w.charAt(0).toLowerCase()}${w.slice(1)}` });
+		line.createSpan({ cls: "orbit-tl-proj", text: ` · ${e.project.p.name}` });
+		const open = info.createEl("button", { cls: "orbit-more", text: e.type === "deadline" ? "Open project" : "Open note" });
+		open.addEventListener("click", () => {
+			if (e.meeting) void this.app.workspace.getLeaf(false).openFile(e.meeting.file);
+			else if (e.task) void openTask(this.app, e.task);
+			else this.showProject(e.project.p);
+		});
+	}
+
+	async togglePin(p: Project): Promise<void> {
+		try {
+			await setPinned(this.app, p, !p.pinned);
+			p.pinned = !p.pinned;
+			this.renderAll();
+		} catch (err) {
+			new Notice(`Orbit: ${(err as Error).message}`);
+		}
 	}
 
 	async archive(p: Project): Promise<void> {
@@ -490,10 +696,26 @@ export class OrbitView extends ItemView {
 		}
 	}
 
+	/** Open a project's panel by the path of its note (used by Coming up). */
+	showProjectByPath(path: string): boolean {
+		const p = this.projects.find((x) => x.file.path === path);
+		if (p) this.showProject(p);
+		return !!p;
+	}
+
 	private showProject(p: Project): void {
 		this.openModal = new ProjectModal(this.plugin, p, this, () => {
 			this.openModal = null;
 		});
 		this.openModal.open();
 	}
+}
+
+/** A thin header above a group of cards: "Main work  2 ─────". */
+function sectionHeader(parent: HTMLElement, title: string, count: number, pinned?: boolean): void {
+	const h = parent.createDiv({ cls: "orbit-board-section" + (pinned ? " is-pinned" : "") });
+	if (pinned) setIcon(h.createSpan({ cls: "orbit-board-section-icon" }), "pin");
+	h.createSpan({ cls: "orbit-board-section-title", text: title });
+	h.createSpan({ cls: "orbit-board-section-count", text: String(count) });
+	h.createSpan({ cls: "orbit-board-section-line" });
 }

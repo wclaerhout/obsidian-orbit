@@ -1,7 +1,8 @@
 import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, OrbitSettingTab, OrbitSettings } from "./settings";
 import { OrbitView, VIEW_TYPE_ORBIT } from "./view";
-import { Task, today } from "./projects";
+import { ComingUpView, VIEW_TYPE_COMING_UP } from "./comingup";
+import { Project, Task, today } from "./projects";
 
 /** How many tasks you can pick for today. */
 export const TODAY_MAX = 3;
@@ -13,6 +14,7 @@ export default class OrbitPlugin extends Plugin {
 		await this.loadSettings();
 
 		this.registerView(VIEW_TYPE_ORBIT, (leaf) => new OrbitView(leaf, this));
+		this.registerView(VIEW_TYPE_COMING_UP, (leaf) => new ComingUpView(leaf, this));
 
 		this.addRibbonIcon("orbit", "Open Orbit project board", () => void this.activateView());
 
@@ -20,6 +22,12 @@ export default class OrbitPlugin extends Plugin {
 			id: "open-board",
 			name: "Open project board",
 			callback: () => void this.activateView(),
+		});
+
+		this.addCommand({
+			id: "show-coming-up",
+			name: "Show coming up (meetings, deadlines, due tasks)",
+			callback: () => void this.activateComingUp(),
 		});
 
 		this.addCommand({
@@ -43,6 +51,33 @@ export default class OrbitPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE_ORBIT, active: true });
 		}
 		await workspace.revealLeaf(leaf);
+	}
+
+	/** Open "Coming up" in the right sidebar (or show it if it is already open). */
+	async activateComingUp(): Promise<void> {
+		const { workspace } = this.app;
+		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_COMING_UP)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getRightLeaf(false);
+			if (!leaf) return;
+			await leaf.setViewState({ type: VIEW_TYPE_COMING_UP, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+	}
+
+	/** Open a project's panel on the board; without a board, open the project note. */
+	async openProject(p: Project): Promise<void> {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_ORBIT)) {
+			if (leaf.view instanceof OrbitView && leaf.view.showProjectByPath(p.file.path)) return;
+		}
+		await this.app.workspace.getLeaf(false).openFile(p.file);
+	}
+
+	/** Coming up follows the board's kind filter: redraw it without reloading. */
+	refreshComingUp(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_COMING_UP)) {
+			if (leaf.view instanceof ComingUpView) leaf.view.render();
+		}
 	}
 
 	/** A task is recognised by its note and its text (dates and the tick are left out, so ticking keeps it). */
@@ -88,6 +123,9 @@ export default class OrbitPlugin extends Plugin {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_ORBIT)) {
 			const view = leaf.view;
 			if (view instanceof OrbitView) void view.refresh();
+		}
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_COMING_UP)) {
+			if (leaf.view instanceof ComingUpView) void leaf.view.refresh();
 		}
 	}
 

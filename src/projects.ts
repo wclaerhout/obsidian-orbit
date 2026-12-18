@@ -12,8 +12,14 @@ import {
 	parseTasks,
 	setTaskDone,
 } from "./parse";
+import { MeetingInfo, frontmatterTags, inMeetingFolder, readMeeting } from "./meetings";
 
 export interface Task extends ParsedTask {
+	file: TFile;
+}
+
+/** A meeting note of a project, with a date. */
+export interface Meeting extends MeetingInfo {
 	file: TFile;
 }
 
@@ -44,6 +50,8 @@ export interface Project {
 	done: Task[];
 	/** Earliest of the project deadline and any open task's due date. */
 	nextDate?: string;
+	/** Meeting notes with a date (past and future), oldest first. */
+	meetings: Meeting[];
 }
 
 const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"];
@@ -139,6 +147,28 @@ function notesIn(folder: TFolder): TFile[] {
 	return out;
 }
 
+/** The note as a meeting, or null. `relFolders`: folder names between the project folder and the note. */
+function meetingOf(app: App, s: OrbitSettings, file: TFile, relFolders: string[]): Meeting | null {
+	const cache = app.metadataCache.getFileCache(file);
+	const fm = cache?.frontmatter;
+	const tags = cache ? getAllTags(cache) ?? [] : [];
+	const m = readMeeting({
+		basename: file.basename,
+		fm,
+		tags: [...tags, ...frontmatterTags(fm)],
+		inMeetingFolder: inMeetingFolder(relFolders, s.meetingFolder),
+		meetingTag: s.meetingTag,
+		date: normalizeDate(fm?.date),
+	});
+	return m ? { ...m, file } : null;
+}
+
+/** Folder names between `root` and the file: Projects/X/Meetings/2027 a.md -> ["Meetings"]. */
+function foldersBetween(root: TFolder, file: TFile): string[] {
+	const rel = file.parent && file.parent.path.startsWith(root.path) ? file.parent.path.slice(root.path.length) : "";
+	return rel.split("/").filter(Boolean);
+}
+
 /** Read one project: metadata from frontmatter, tasks from its note(s). */
 export async function loadProject(
 	app: App,
@@ -182,6 +212,15 @@ export async function loadProject(
 
 	const color = typeof fm.color === "string" && fm.color.trim() ? fm.color.trim() : `hsl(${hashHue(name)}, 55%, 55%)`;
 
+	const meetings: Meeting[] = [];
+	if (folder) {
+		for (const note of notesIn(folder)) {
+			if (note === file) continue;
+			const m = meetingOf(app, s, note, foldersBetween(folder, note));
+			if (m) meetings.push(m);
+		}
+	}
+
 	return {
 		file,
 		name,
@@ -203,6 +242,7 @@ export async function loadProject(
 		later,
 		done,
 		nextDate: dates[0],
+		meetings,
 	};
 }
 
@@ -223,6 +263,7 @@ export function isArchivedStatus(s: OrbitSettings, status: unknown): boolean {
 export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Project[]> {
 	const refs = findProjectFiles(app, s);
 	const projects = await Promise.all(refs.map((r) => loadProject(app, s, r)));
+	addLinkedMeetings(app, s, projects);
 	const kinds = parseKinds(s.kinds);
 	// Pinned first, then by kind in the order of the settings, then `order:`, then the nearest date.
 	return projects.sort((a, b) => {
@@ -239,6 +280,34 @@ export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Proje
 			}
 			return a.name.localeCompare(b.name);
 		});
+}
+
+/**
+ * Meeting notes outside a project's folder that point to it with a `project` property
+ * (`project: "[[QDsynthesis]]"`). They need the meeting tag, or a meetings folder anywhere in their path.
+ */
+function addLinkedMeetings(app: App, s: OrbitSettings, projects: Project[]): void {
+	const byPath = new Map(projects.map((p) => [p.file.path, p]));
+	for (const file of app.vault.getMarkdownFiles()) {
+		const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+		const link = fm?.project;
+		if (typeof link !== "string" || !link.trim()) continue;
+		const target = /^\[\[([^\]|#]+)/.exec(link.trim())?.[1] ?? link.trim();
+		const dest = app.metadataCache.getFirstLinkpathDest(target, file.path);
+		const p = dest && byPath.get(dest.path);
+		if (!p || p.meetings.some((m) => m.file === file)) continue;
+		const m = meetingOf(app, s, file, file.parent ? file.parent.path.split("/") : []);
+		if (m) p.meetings.push(m);
+	}
+	for (const p of projects) p.meetings.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
+}
+
+/** Set or clear `pinned: true` (pinned projects stay at the top of the board). */
+export async function setPinned(app: App, p: Project, pinned: boolean): Promise<void> {
+	await app.fileManager.processFrontMatter(p.file, (fm) => {
+		if (pinned) fm.pinned = true;
+		else delete fm.pinned;
+	});
 }
 
 /** Move a project to the archive: sets `status: archived` and `archived-on: <today>`. */

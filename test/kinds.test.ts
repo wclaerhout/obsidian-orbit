@@ -33,3 +33,11 @@ test("kindChoices adds the project's own kind if it is not listed", () => {
 	assert.deepEqual(kindChoices(["main"], "main"), ["main"]);
 	assert.deepEqual(kindChoices(["main"], undefined), ["main"]);
 });
+
+test("sectionTitle and kindsInUse", async () => {
+	const { sectionTitle, kindsInUse } = await import("../src/kinds");
+	assert.equal(sectionTitle("main"), "Main work");
+	assert.equal(sectionTitle("hobby"), "Hobby");
+	assert.equal(sectionTitle(undefined), "Other");
+	assert.deepEqual(kindsInUse(["main", "teaching", "tool"], ["tool", undefined, "main", "hobby", "main"]), ["main", "tool", "hobby", undefined]);
+});
