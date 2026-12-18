@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer, Modal, Notice, moment, setIcon } from "obsidian";
+import { Component, MarkdownRenderer, Modal, Notice, Platform, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
 import { Project, addTask, setProjectKind } from "./projects";
 import { addKind, kindChoices, kindLabel, normalizeKind, parseKinds } from "./kinds";
@@ -12,6 +12,8 @@ export class ProjectModal extends Modal {
 	private draftDate = "";
 	private doneOpen = false;
 	private papersOpen = false;
+	/** Put the cursor in "Add a task" only when the panel opens, not on every refresh (it pops up the keyboard on phones). */
+	private focused = false;
 	/** Owns the rendered Vision (links, embeds); replaced on every render. */
 	private md: Component | null = null;
 
@@ -119,7 +121,8 @@ export class ProjectModal extends Modal {
 				addBtn.disabled = false;
 			}
 		});
-		window.setTimeout(() => input.focus(), 0);
+		if (!this.focused && !Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+		this.focused = true;
 
 		// Open tasks
 		const openSec = el.createDiv({ cls: "orbit-section" });
