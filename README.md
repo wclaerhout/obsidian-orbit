@@ -38,10 +38,10 @@ So you can also archive a project by typing that yourself. Restoring sets `statu
 
 ## Papers and Zotero
 
-A project's panel lists every **paper** the project links to, from anywhere in the project: the project note, meeting notes in its folder, and tasks like `- [ ] Read [[segler2018planning]]`. A linked note counts as a paper when it has a `citekey` property (as notes from Zotero Integration do), or when it sits in your literature folder (`Literature`, `References`, `Papers` or `Zotero`, or the folder you set in the settings). If a "Read" task for it is ticked, the paper shows when you read it.
+A project's panel lists every **paper** the project links to, from anywhere in the project: the project note, meeting notes in its folder, and tasks like `- [ ] Read [[hohmann1925]]`. A linked note counts as a paper when it has a `citekey` property (as notes from Zotero Integration do), or when it sits in your literature folder (`Literature`, `References`, `Papers` or `Zotero`, or the folder you set in the settings). If a "Read" task for it is ticked, the paper shows when you read it.
 
 - **Copy citekeys** puts all the project's citekeys on the clipboard, as `\cite{a, b}` for LaTeX or `[@a; @b]` for Markdown/Pandoc (see settings).
-- **Make Zotero collection** puts all the project's papers in a Zotero collection, `Orbit/<project>`, in one click. Zotero must be open, with the Better BibTeX plugin. Orbit writes the citekeys to a small file and asks Better BibTeX to fill the collection. The collection is created if needed, and **refilled each time** you press the button, so it always matches the project; keep your own collections outside `Orbit/`. Papers that are not in your Zotero library get a note in the collection instead.
+- **Make Zotero collection** puts all the project's papers in a Zotero collection, `Orbit/<project>` (for example `Orbit/Lunar Base`), in one click. Zotero must be open, with the Better BibTeX plugin. Orbit writes the citekeys to a small file and asks Better BibTeX to fill the collection. The collection is created if needed, and **refilled each time** you press the button, so it always matches the project; keep your own collections outside `Orbit/`. Papers that are not in your Zotero library get a note in the collection instead.
 - **Zotero** next to each paper opens it in Zotero.
 
 ## How Orbit finds your projects
@@ -50,8 +50,8 @@ A note is a project if **any** of these is true:
 
 | Setup | Example |
 |---|---|
-| A note directly inside the project folder (default `Projects`) | `Projects/QDsynthesis.md` |
-| A subfolder of the project folder with a note of the same name (or `index.md` / `README.md`) | `Projects/QDsynthesis/QDsynthesis.md` |
+| A note directly inside the project folder (default `Projects`) | `Projects/Lunar Base.md` |
+| A subfolder of the project folder with a note of the same name (or `index.md` / `README.md`) | `Projects/Lunar Base/Lunar Base.md` |
 | A note anywhere with the tag `#project`, or `type: project` in its frontmatter | `Research/Orbit plugin.md` |
 
 For a **subfolder** project, tasks from every note in that folder show up (meeting notes, paper notes, …). You can turn this off in the settings.

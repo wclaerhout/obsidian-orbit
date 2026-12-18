@@ -76,6 +76,14 @@ export function renderCircle(parent: HTMLElement, p: Project, size: number): HTM
 	return wrap;
 }
 
+/** Task text as shown on the board: [[note|alias]] becomes "alias", [[note]] becomes "note", [text](url) becomes "text". */
+export function displayText(text: string): string {
+	return text
+		.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+		.replace(/\[\[([^\]]+)\]\]/g, (_, l: string) => l.split("#")[0].split("/").pop() ?? l)
+		.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+}
+
 /** One task row with a working checkbox. */
 export function renderTaskRow(
 	plugin: OrbitPlugin,
@@ -111,7 +119,7 @@ export function renderTaskRow(
 		);
 	}
 	if (task.status === "in-progress") body.createSpan({ cls: "orbit-doing", attr: { "aria-label": "In progress" } });
-	const text = body.createSpan({ cls: "orbit-task-text", text: task.text || "(empty task)" });
+	const text = body.createSpan({ cls: "orbit-task-text", text: displayText(task.text) || "(empty task)" });
 	text.setAttribute("aria-label", "Open in note");
 	text.addEventListener("click", async (e) => {
 		e.stopPropagation();
