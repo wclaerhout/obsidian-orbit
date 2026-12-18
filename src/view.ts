@@ -3,6 +3,7 @@ import type OrbitPlugin from "./main";
 import { Project, Task, archiveProject, loadAllProjects, openTask, restoreProject, today, toggleTask } from "./projects";
 import { addDays, daysBetween } from "./parse";
 import { ProjectModal } from "./modal";
+import { kindLabel } from "./kinds";
 
 export const VIEW_TYPE_ORBIT = "orbit-project-board";
 
@@ -362,6 +363,7 @@ export class OrbitView extends ItemView {
 		return (
 			!f ||
 			p.name.toLowerCase().includes(f) ||
+			(p.kind ?? "").includes(f) ||
 			[...p.open, ...p.later].some((t) => t.text.toLowerCase().includes(f)) ||
 			(this.showArchive && p.done.some((t) => t.text.toLowerCase().includes(f)))
 		);
@@ -415,6 +417,7 @@ export class OrbitView extends ItemView {
 
 		const meta = head.createDiv({ cls: "orbit-card-meta" });
 		const { done, total } = progressOf(p);
+		if (p.kind) meta.createSpan({ cls: "orbit-chip is-kind", text: kindLabel(p.kind) });
 		meta.createSpan({ text: total ? `${done}/${total} done` : "no tasks yet" });
 		if (p.deadline) {
 			const l = dueLabel(p.deadline, s.soonDays);

@@ -1,6 +1,7 @@
 import { Component, MarkdownRenderer, Modal, Notice, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
-import { Project, addTask } from "./projects";
+import { Project, addTask, setProjectKind } from "./projects";
+import { addKind, kindChoices, kindLabel, normalizeKind, parseKinds } from "./kinds";
 import { OrbitView, dueLabel, renderCircle, renderTaskRow } from "./view";
 import { collectPapers, sendToZotero, zoteroLink } from "./papers";
 import { citeString } from "./cite";
@@ -64,6 +65,7 @@ export class ProjectModal extends Modal {
 		}
 		if (p.status) meta.createSpan({ cls: "orbit-chip is-status", text: p.status });
 		if (p.description) info.createDiv({ cls: "orbit-modal-desc", text: p.description });
+		this.renderKinds(info, p);
 
 		const actions = head.createDiv({ cls: "orbit-modal-actions" });
 		const openBtn = actions.createEl("button", { cls: "orbit-open-note" });
@@ -148,6 +150,51 @@ export class ProjectModal extends Modal {
 		}
 
 		this.renderPapers(el, p);
+	}
+
+	/**
+	 * A row of kind buttons (Main, Tool, Side, Teaching, ...). Click one to give the project that kind,
+	 * click it again to remove it; "+" adds a kind of your own to the list in the settings.
+	 */
+	private renderKinds(parent: HTMLElement, p: Project): void {
+		const s = this.plugin.settings;
+		const row = parent.createDiv({ cls: "orbit-kinds" });
+		const set = async (kind: string | undefined) => {
+			try {
+				await setProjectKind(this.app, p, kind);
+				this.project.kind = kind; // show it now; the board follows when Obsidian has re-read the note
+				this.render();
+				this.plugin.refreshViews();
+			} catch (err) {
+				new Notice(`Orbit: ${(err as Error).message}`);
+			}
+		};
+		for (const k of kindChoices(parseKinds(s.kinds), p.kind)) {
+			const on = k === p.kind;
+			const b = row.createEl("button", { cls: "orbit-kind" + (on ? " is-active" : ""), text: kindLabel(k) });
+			b.setAttribute("aria-pressed", String(on));
+			b.setAttribute("aria-label", on ? "Click again to remove" : `Mark as ${kindLabel(k)}`);
+			b.addEventListener("click", () => void set(on ? undefined : k));
+		}
+		const add = row.createEl("button", { cls: "orbit-kind orbit-kind-add", attr: { "aria-label": "Add a kind of your own" } });
+		setIcon(add, "plus");
+		add.addEventListener("click", () => {
+			add.remove();
+			const input = row.createEl("input", { type: "text", cls: "orbit-kind-input", attr: { placeholder: "New kind…" } });
+			input.focus();
+			input.addEventListener("keydown", async (e) => {
+				if (e.key !== "Enter") return;
+				e.preventDefault();
+				const k = normalizeKind(input.value);
+				if (!k) return this.render();
+				s.kinds = addKind(s.kinds, k);
+				await this.plugin.saveSettings();
+				await set(k);
+			});
+			input.addEventListener("blur", () => {
+				if (!input.value.trim()) this.render();
+			});
+		});
 	}
 
 	/**

@@ -17,6 +17,7 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 - **Board**: one circle per project, with a progress ring and its top tasks. Tick tasks right on the board.
 - **Today**: star up to three tasks (hover a task). They show above the cards and reset the next day.
 - **Project panel**: click a circle for the project's Vision, all tasks, the deadline, and a box to add a task.
+- **Kinds**: give each project a kind in its panel (Main, Tool, Side, Teaching, or **+** for your own). The board shows main work first, then tools, and so on, in the order of the list in the settings.
 - **Steps and later**: in a numbered list only the next step is on the board; tasks with a future start date wait until that day. The panel lists them under **Later**, with what they wait for.
 - **Papers**: the panel lists the papers a project links to.
   - **Copy citekeys** gives you `\cite{…}` or `[@…]`.
@@ -70,7 +71,8 @@ A task with numbered steps under it appears once its steps are done. Anything ne
 image: moon.svg        # or icon: an emoji; otherwise initials
 description: A small research station near the lunar south pole.
 deadline: 2027-03-01
-pinned: true
+kind: main             # main, tool, side, teaching, or your own; sets the board order
+pinned: true           # always first on the board
 status: archived       # set by the Archive button
 ```
 

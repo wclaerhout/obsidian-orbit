@@ -3,6 +3,7 @@ image: moon.svg
 deadline: 2027-03-01
 description: A small research station near the lunar south pole.
 pinned: true
+kind: main
 ---
 ## Tasks
 - [ ] Pick landing site near Shackleton crater 📅 2026-12-21

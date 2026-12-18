@@ -10,6 +10,8 @@ export interface OrbitSettings {
 	topTasks: number;
 	soonDays: number;
 	hiddenStatuses: string;
+	/** Project kinds, in board order (comma-separated). */
+	kinds: string;
 	dateStyle: DateStyle;
 	addDoneDate: boolean;
 	taskHeading: string;
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	topTasks: 3,
 	soonDays: 7,
 	hiddenStatuses: "done, archived",
+	kinds: "main, tool, side, teaching",
 	dateStyle: "tasks",
 	addDoneDate: true,
 	taskHeading: "Tasks",
@@ -102,6 +105,18 @@ export class OrbitSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl).setName("Board").setHeading();
+
+		new Setting(containerEl)
+			.setName("Project kinds")
+			.setDesc(
+				"Your own labels for projects, comma-separated. The board shows them in this order, so projects of the first kind come first. Pick a project's kind in its panel, or write `kind: main` in its frontmatter. Projects without a kind come last; pinned projects always come first."
+			)
+			.addText((t) =>
+				t.setPlaceholder("main, tool, side, teaching").setValue(s.kinds).onChange(async (v) => {
+					s.kinds = v;
+					await save();
+				})
+			);
 
 		new Setting(containerEl)
 			.setName("Tasks per project")

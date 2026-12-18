@@ -6,7 +6,7 @@ const mode = process.argv[2];
 if (mode === "test") {
 	// Bundle the unit tests (parse.ts has no Obsidian imports).
 	await esbuild.build({
-		entryPoints: ["test/parse.test.ts", "test/cite.test.ts"],
+		entryPoints: ["test/parse.test.ts", "test/cite.test.ts", "test/kinds.test.ts"],
 		bundle: true,
 		platform: "node",
 		format: "esm",

@@ -1,5 +1,6 @@
 import { App, TFile, TFolder, getAllTags, moment } from "obsidian";
 import type { OrbitSettings } from "./settings";
+import { compareKinds, normalizeKind, parseKinds } from "./kinds";
 import {
 	ParsedTask,
 	compareTasks,
@@ -29,6 +30,8 @@ export interface Project {
 	vision?: string;
 	deadline?: string;
 	status?: string;
+	/** Your own label, from `kind:` in the frontmatter (lower case): "main", "tool", "side", "teaching", ... */
+	kind?: string;
 	/** In the archive (status "archived" or one of the archive statuses in the settings). */
 	archived: boolean;
 	archivedOn?: string;
@@ -191,6 +194,7 @@ export async function loadProject(
 		vision,
 		deadline,
 		status: fm.status !== undefined ? String(fm.status) : undefined,
+		kind: normalizeKind(fm.kind),
 		archived: isArchivedStatus(s, fm.status),
 		archivedOn: normalizeDate(fm["archived-on"]),
 		pinned: fm.pinned === true,
@@ -219,8 +223,12 @@ export function isArchivedStatus(s: OrbitSettings, status: unknown): boolean {
 export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Project[]> {
 	const refs = findProjectFiles(app, s);
 	const projects = await Promise.all(refs.map((r) => loadProject(app, s, r)));
+	const kinds = parseKinds(s.kinds);
+	// Pinned first, then by kind in the order of the settings, then `order:`, then the nearest date.
 	return projects.sort((a, b) => {
 			if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+			const k = compareKinds(kinds, a.kind, b.kind);
+			if (k !== 0) return k;
 			const oa = a.order ?? Infinity;
 			const ob = b.order ?? Infinity;
 			if (oa !== ob) return oa - ob;
@@ -238,6 +246,14 @@ export async function archiveProject(app: App, p: Project): Promise<void> {
 	await app.fileManager.processFrontMatter(p.file, (fm) => {
 		fm.status = ARCHIVE_STATUS;
 		fm["archived-on"] = today();
+	});
+}
+
+/** Set the project's kind (`kind:` in its frontmatter); no kind removes the line. */
+export async function setProjectKind(app: App, p: Project, kind: string | undefined): Promise<void> {
+	await app.fileManager.processFrontMatter(p.file, (fm) => {
+		if (kind) fm.kind = kind;
+		else delete fm.kind;
 	});
 }
 
