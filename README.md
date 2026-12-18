@@ -21,6 +21,12 @@ BRAT checks for new versions, so updates arrive by themselves.
 
 Download `main.js`, `manifest.json` and `styles.css` from the latest [release](../../releases) and put them in `<your vault>/.obsidian/plugins/orbit/`.
 
+## Today
+
+Hover a task and click its star to pick it for today. Up to three starred tasks, from any project, show in the **Today** strip above the cards, so you can see what to do now without looking through every project. Tick them there or on their card.
+
+The picks are kept by Orbit itself (nothing is written in your notes) and start empty again the next day, so they never pile up.
+
 ## Archive
 
 When a project is finished, open it and press **Archive**. (If every task in a project is ticked, an Archive button also appears right on its card.) It disappears from the board and goes to the **Archive**, which you open with the button at the top right. There you can still open it, filter it, or press **Restore** to put it back.

@@ -20,6 +20,8 @@ export interface OrbitSettings {
 	citeFormat: CiteFormat;
 	/** Zotero collection that holds one collection per project. */
 	zoteroParent: string;
+	/** Tasks picked for today (at most 3). Only valid on that date; empty again the next day. */
+	today: { date: string; keys: string[] };
 }
 
 export const DEFAULT_SETTINGS: OrbitSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	literatureFolder: "",
 	citeFormat: "latex",
 	zoteroParent: "Orbit",
+	today: { date: "", keys: [] },
 };
 
 export class OrbitSettingTab extends PluginSettingTab {

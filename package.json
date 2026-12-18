@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-orbit",
-	"version": "0.3.1",
+	"version": "0.4.0",
 	"description": "Obsidian plugin: a morning overview of your projects and their top to-dos.",
 	"main": "main.js",
 	"private": true,

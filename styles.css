@@ -475,3 +475,79 @@ details.orbit-done summary {
 	white-space: nowrap;
 	padding-top: 2px;
 }
+
+/* Today: up to three starred tasks above the cards */
+.orbit-today {
+	margin: 0 0 18px;
+	padding: 10px 14px;
+	border: 1px solid var(--background-modifier-border);
+	border-left: 3px solid var(--color-yellow, #e0b23c);
+	border-radius: var(--radius-m, 8px);
+	background: var(--background-secondary);
+}
+.orbit-today.is-empty {
+	padding: 6px 12px;
+	background: none;
+	border-left-color: var(--background-modifier-border);
+}
+.orbit-today-head {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	flex-wrap: wrap;
+}
+.orbit-today-title {
+	font-weight: 600;
+}
+.orbit-today-hint {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+.orbit-today-list {
+	margin-top: 4px;
+}
+.orbit-today-list .orbit-task {
+	max-width: 760px;
+}
+.orbit-project-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.orbit-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--orbit-color);
+}
+.orbit-task {
+	position: relative;
+}
+.orbit-star {
+	margin-left: auto;
+	flex: none;
+	padding: 2px;
+	height: auto;
+	opacity: 0;
+	color: var(--text-faint);
+}
+.orbit-task:hover .orbit-star,
+.orbit-star:focus-visible,
+.orbit-star.is-starred {
+	opacity: 1;
+}
+.orbit-star.is-starred {
+	color: var(--color-yellow, #e0b23c);
+}
+.orbit-star.is-starred svg {
+	fill: currentColor;
+}
+.orbit-star svg {
+	width: 14px;
+	height: 14px;
+}
+@media (hover: none) {
+	.orbit-star {
+		opacity: 0.6;
+	}
+}

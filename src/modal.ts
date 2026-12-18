@@ -115,7 +115,7 @@ export class ProjectModal extends Modal {
 		openSec.createDiv({ cls: "orbit-section-title", text: `To do (${p.open.length})` });
 		if (!p.open.length) openSec.createDiv({ cls: "orbit-nothing", text: "Nothing open." });
 		for (const t of p.open) {
-			renderTaskRow(this.plugin, openSec, t, { showSource: t.file !== p.file, onOpen: () => this.close() });
+			renderTaskRow(this.plugin, openSec, t, { showSource: t.file !== p.file, onOpen: () => this.close(), star: true });
 		}
 
 		// Done tasks

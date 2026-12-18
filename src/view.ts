@@ -89,7 +89,7 @@ export function renderTaskRow(
 	plugin: OrbitPlugin,
 	parent: HTMLElement,
 	task: Task,
-	opts: { showSource?: boolean; onOpen?: () => void; onChange?: () => void } = {}
+	opts: { showSource?: boolean; onOpen?: () => void; onChange?: () => void; star?: boolean; project?: Project } = {}
 ): void {
 	const row = parent.createDiv({ cls: "orbit-task" });
 	if (task.status === "in-progress") row.addClass("is-in-progress");
@@ -137,8 +137,28 @@ export function renderTaskRow(
 		chips.push(chip);
 	}
 	if (done && task.completed) chips.push(createSpan({ cls: "orbit-chip", text: `done ${moment(task.completed).format("D MMM")}` }));
+	if (opts.project) {
+		const chip = createSpan({ cls: "orbit-chip orbit-project-chip" });
+		chip.style.setProperty("--orbit-color", opts.project.color);
+		chip.createSpan({ cls: "orbit-dot" });
+		chip.createSpan({ text: opts.project.name });
+		chips.push(chip);
+	}
 	if (opts.showSource) chips.push(createSpan({ cls: "orbit-chip is-source", text: task.file.basename }));
 	if (chips.length) body.createDiv({ cls: "orbit-task-meta" }).append(...chips);
+
+	if (opts.star) {
+		const on = plugin.isToday(task);
+		const star = row.createEl("button", {
+			cls: "clickable-icon orbit-star" + (on ? " is-starred" : ""),
+			attr: { "aria-label": on ? "Remove from today" : "Do this today" },
+		});
+		setIcon(star, "star");
+		star.addEventListener("click", (e) => {
+			e.stopPropagation();
+			void plugin.toggleToday(task);
+		});
+	}
 }
 
 /** Small button with an icon and a label. */
@@ -151,6 +171,7 @@ function iconButton(parent: HTMLElement, icon: string, label: string, cls = "orb
 
 export class OrbitView extends ItemView {
 	private gridEl!: HTMLElement;
+	private todayEl!: HTMLElement;
 	private statsEl!: HTMLElement;
 	private archiveBtn!: HTMLButtonElement;
 	private searchEl!: HTMLInputElement;
@@ -204,6 +225,7 @@ export class OrbitView extends ItemView {
 		setIcon(refreshBtn, "refresh-cw");
 		refreshBtn.addEventListener("click", () => void this.refresh());
 
+		this.todayEl = root.createDiv({ cls: "orbit-today" });
 		this.gridEl = root.createDiv({ cls: "orbit-grid" });
 
 		this.registerEvent(this.app.metadataCache.on("changed", () => this.requestRefresh()));
@@ -250,7 +272,38 @@ export class OrbitView extends ItemView {
 		this.archiveBtn.createSpan({ text: this.showArchive ? "Back to board" : n ? `Archive (${n})` : "Archive" });
 
 		this.renderStats();
+		this.renderToday();
 		this.renderGrid();
+	}
+
+	/** The tasks starred for today, across all projects, above the cards. */
+	private renderToday(): void {
+		const el = this.todayEl;
+		el.empty();
+		el.toggle(!this.showArchive);
+		if (this.showArchive) return;
+		const keys = this.plugin.todayKeys();
+		const picked: { t: Task; p: Project }[] = [];
+		for (const p of this.active) {
+			for (const t of [...p.open, ...p.done]) {
+				if (keys.includes(this.plugin.todayKey(t))) picked.push({ t, p });
+			}
+		}
+		picked.sort((a, b) => keys.indexOf(this.plugin.todayKey(a.t)) - keys.indexOf(this.plugin.todayKey(b.t)));
+		if (this.projects.length) void this.plugin.pruneToday(picked.map((x) => this.plugin.todayKey(x.t)));
+
+		const head = el.createDiv({ cls: "orbit-today-head" });
+		head.createSpan({ cls: "orbit-today-title", text: "Today" });
+		if (!picked.length) {
+			head.createSpan({ cls: "orbit-today-hint", text: "Pick up to three tasks for today with the star next to a task." });
+			el.addClass("is-empty");
+			return;
+		}
+		el.removeClass("is-empty");
+		const done = picked.filter((x) => x.t.status === "done").length;
+		head.createSpan({ cls: "orbit-today-hint", text: done === picked.length ? "All done for today" : `${done} of ${picked.length} done` });
+		const list = el.createDiv({ cls: "orbit-today-list" });
+		for (const { t, p } of picked) renderTaskRow(this.plugin, list, t, { project: p, star: true });
 	}
 
 	private renderStats(): void {
@@ -341,7 +394,7 @@ export class OrbitView extends ItemView {
 		const tasks = card.createDiv({ cls: "orbit-card-tasks" });
 		const top = p.open.slice(0, s.topTasks);
 		if (!top.length) tasks.createDiv({ cls: "orbit-nothing", text: total ? "All done 🎉" : "Add a first to-do →" });
-		for (const t of top) renderTaskRow(this.plugin, tasks, t, { showSource: t.file !== p.file });
+		for (const t of top) renderTaskRow(this.plugin, tasks, t, { showSource: t.file !== p.file, star: true });
 
 		const more = p.open.length - top.length;
 		const footer = card.createDiv({ cls: "orbit-card-footer" });
