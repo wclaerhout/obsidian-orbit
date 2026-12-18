@@ -75,7 +75,7 @@ export function collectPapers(app: App, s: OrbitSettings, p: Project): Paper[] {
 	for (const paper of found.values()) {
 		const done = p.done.filter((t) => mentions(t.raw, paper.file)).map((t) => t.completed ?? "");
 		if (done.length) paper.readOn = done.sort().pop() || undefined;
-		paper.toRead = !done.length && p.open.some((t) => mentions(t.raw, paper.file));
+		paper.toRead = !done.length && [...p.open, ...p.later].some((t) => mentions(t.raw, paper.file));
 		if (done.length && !paper.readOn) paper.readOn = "";
 	}
 	return [...found.values()].sort((a, b) => a.title.localeCompare(b.title));

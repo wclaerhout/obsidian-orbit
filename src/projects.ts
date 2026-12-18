@@ -5,6 +5,8 @@ import {
 	compareTasks,
 	insertTask,
 	makeTaskLine,
+	markWaiting,
+	extractSection,
 	normalizeDate,
 	parseTasks,
 	setTaskDone,
@@ -23,6 +25,8 @@ export interface Project {
 	icon?: string;
 	color: string;
 	description?: string;
+	/** Text of the "## Vision" section of the project note, if any. */
+	vision?: string;
 	deadline?: string;
 	status?: string;
 	/** In the archive (status "archived" or one of the archive statuses in the settings). */
@@ -30,7 +34,10 @@ export interface Project {
 	archivedOn?: string;
 	pinned: boolean;
 	order?: number;
+	/** Open tasks that can be done now (shown on the board). */
 	open: Task[];
+	/** Open tasks that wait for an earlier step or a start date. */
+	later: Task[];
 	done: Task[];
 	/** Earliest of the project deadline and any open task's due date. */
 	nextDate?: string;
@@ -143,22 +150,32 @@ export async function loadProject(
 	// Project note first, so its tasks keep priority in "note order".
 	sources.sort((a, b) => (a === file ? -1 : b === file ? 1 : a.path.localeCompare(b.path)));
 
+	const t = today();
 	const all: Task[] = [];
+	let vision: string | undefined;
 	for (const src of sources) {
 		const content = await app.vault.cachedRead(src);
-		for (const t of parseTasks(content)) all.push({ ...t, file: src });
+		if (src === file) vision = extractSection(content, "Vision");
+		const tasks = parseTasks(content).map((x) => ({ ...x, file: src }));
+		all.push(...markWaiting(tasks, t)); // per note: steps never span notes
 	}
 
-	const t = today();
-	const open = all
-		.filter((x) => x.status === "open" || x.status === "in-progress")
-		.sort(compareTasks<Task>(t, s.soonDays));
+	const isOpen = (x: Task) => x.status === "open" || x.status === "in-progress";
+	const open = all.filter((x) => isOpen(x) && !x.waiting).sort(compareTasks<Task>(t, s.soonDays));
+	// Later: by start date first, then in note order.
+	const later = all
+		.filter((x) => isOpen(x) && x.waiting)
+		.sort((a, b) => {
+			const da = a.waiting?.kind === "start" ? a.waiting.date : "";
+			const db = b.waiting?.kind === "start" ? b.waiting.date : "";
+			return da.localeCompare(db);
+		});
 	const done = all
 		.filter((x) => x.status === "done")
 		.sort((a, b) => (b.completed ?? "").localeCompare(a.completed ?? ""));
 
 	const deadline = normalizeDate(fm.deadline ?? fm.due);
-	const dates = [deadline, ...open.map((x) => x.due)].filter((d): d is string => !!d).sort();
+	const dates = [deadline, ...open.map((x) => x.due), ...later.map((x) => x.due)].filter((d): d is string => !!d).sort();
 
 	const color = typeof fm.color === "string" && fm.color.trim() ? fm.color.trim() : `hsl(${hashHue(name)}, 55%, 55%)`;
 
@@ -171,6 +188,7 @@ export async function loadProject(
 		icon: typeof fm.icon === "string" ? fm.icon : undefined,
 		color,
 		description: typeof (fm.description ?? fm.summary ?? fm.goal) === "string" ? fm.description ?? fm.summary ?? fm.goal : undefined,
+		vision,
 		deadline,
 		status: fm.status !== undefined ? String(fm.status) : undefined,
 		archived: isArchivedStatus(s, fm.status),
@@ -178,6 +196,7 @@ export async function loadProject(
 		pinned: fm.pinned === true,
 		order: typeof fm.order === "number" ? fm.order : undefined,
 		open,
+		later,
 		done,
 		nextDate: dates[0],
 	};

@@ -9,6 +9,8 @@ import {
 	parseTaskLine,
 	parseTasks,
 	setTaskDone,
+	markWaiting,
+	extractSection,
 	ParsedTask,
 } from "../src/parse";
 
@@ -118,6 +120,8 @@ test("ordering: urgent first, then priority", () => {
 		text,
 		priority: 2,
 		tags: [],
+		indent: 0,
+		ordered: false,
 		...extra,
 	});
 	const tasks = [
@@ -133,4 +137,94 @@ test("ordering: urgent first, then priority", () => {
 		tasks.map((t) => t.text),
 		["overdue", "due soon", "high prio", "doing", "later normal", "no date"]
 	);
+});
+
+// ---------- Steps and start dates ----------
+
+/** Visible (not waiting) open tasks, by text. */
+const visible = (md: string, today = "2026-12-18") =>
+	markWaiting(parseTasks(md), today)
+		.filter((t) => (t.status === "open" || t.status === "in-progress") && !t.waiting)
+		.map((t) => t.text);
+
+test("numbered list: only the first open step is visible", () => {
+	const md = "## Tasks\n- [ ] Read paper\n1. [ ] Run experiments\n2. [ ] Make figures\n3. [ ] Write results\n";
+	assert.deepEqual(visible(md), ["Read paper", "Run experiments"]);
+	const tasks = markWaiting(parseTasks(md), "2026-12-18");
+	assert.deepEqual(tasks[1].step, { index: 1, count: 3, seq: 0 });
+	assert.deepEqual(tasks[2].waiting, { kind: "step", after: "Run experiments" });
+});
+
+test("ticking a step makes the next one visible", () => {
+	const md = "1. [x] Run experiments\n2. [ ] Make figures\n3. [ ] Write results\n";
+	assert.deepEqual(visible(md), ["Make figures"]);
+	const allDone = "1. [x] A\n2. [-] B\n3. [ ] C\n";
+	assert.deepEqual(visible(allDone), ["C"], "cancelled steps count as finished");
+});
+
+test("bullets stay independent", () => {
+	assert.deepEqual(visible("- [ ] A\n- [ ] B\n- [ ] C\n"), ["A", "B", "C"]);
+});
+
+test("a parent with numbered steps waits for them, and steps show the parent", () => {
+	const md = "- [ ] Submit paper\n    1. [ ] Run experiments\n    2. [ ] Make figures\n- [ ] Other thing\n";
+	const tasks = markWaiting(parseTasks(md), "2026-12-18");
+	assert.deepEqual(visible(md), ["Run experiments", "Other thing"]);
+	assert.equal(tasks[1].parentText, "Submit paper");
+	assert.deepEqual(tasks[0].waiting, { kind: "steps" });
+	const finished = "- [ ] Submit paper\n    1. [x] Run experiments\n    2. [x] Make figures\n";
+	assert.deepEqual(visible(finished), ["Submit paper"]);
+});
+
+test("a parent with bullet sub-tasks stays visible", () => {
+	assert.deepEqual(visible("- [ ] Parent\n    - [ ] child a\n    - [ ] child b\n"), ["Parent", "child a", "child b"]);
+});
+
+test("nested sequences: sub-steps of a later step wait too", () => {
+	const md = [
+		"1. [ ] Build",
+		"    1. [ ] Design",
+		"    2. [ ] Code",
+		"2. [ ] Release",
+		"    1. [ ] Tag",
+		"    2. [ ] Announce",
+	].join("\n");
+	assert.deepEqual(visible(md), ["Design"]);
+	const tasks = markWaiting(parseTasks(md), "2026-12-18");
+	const tag = tasks.find((t) => t.text === "Tag")!;
+	assert.deepEqual(tag.waiting, { kind: "step", after: "Build" });
+	assert.deepEqual(tasks.find((t) => t.text === "Release")!.step, { index: 2, count: 2, seq: 0 });
+});
+
+test("start date in the future hides a task until that day", () => {
+	const md = "- [ ] Ask for feedback [start:: 2027-01-10]\n- [ ] Now 🛫 2026-12-18\n";
+	assert.deepEqual(visible(md, "2026-12-18"), ["Now"]);
+	assert.deepEqual(visible(md, "2027-01-10"), ["Ask for feedback", "Now"]);
+	const t = markWaiting(parseTasks(md), "2026-12-18")[0];
+	assert.deepEqual(t.waiting, { kind: "start", date: "2027-01-10" });
+});
+
+test("a first step with a later start date holds back the rest", () => {
+	const md = "1. [ ] A [start:: 2027-01-10]\n2. [ ] B\n";
+	assert.deepEqual(visible(md), []);
+	const tasks = markWaiting(parseTasks(md), "2026-12-18");
+	assert.deepEqual(tasks[1].waiting, { kind: "step", after: "A" });
+});
+
+test("headings and bullets end a numbered sequence", () => {
+	assert.deepEqual(visible("1. [ ] A\n2. [ ] B\n## Later\n1. [ ] C\n2. [ ] D\n"), ["A", "C"]);
+	assert.deepEqual(visible("1. [ ] A\n- [ ] bullet\n2. [ ] B\n"), ["A", "bullet", "B"]);
+});
+
+test("numbered items with a paragraph in between still form one sequence", () => {
+	const md = "1. [ ] A\n\n    Some notes on A.\n\n2. [ ] B\n";
+	assert.deepEqual(visible(md), ["A"]);
+});
+
+test("extractSection reads the Vision until the next heading", () => {
+	const md = "---\na: 1\n---\n## Vision\nBet on diverse routes.\n\n- open question\n### Detail\nmore\n## Tasks\n- [ ] x\n";
+	assert.equal(extractSection(md, "vision"), "Bet on diverse routes.\n\n- open question\n### Detail\nmore");
+	assert.equal(extractSection("## Vision\n\n## Tasks", "Vision"), undefined);
+	assert.equal(extractSection("# P\ntext", "Vision"), undefined);
+	assert.equal(extractSection("## Vision\nLast section", "Vision"), "Last section");
 });

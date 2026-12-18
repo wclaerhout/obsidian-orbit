@@ -6,6 +6,16 @@ import { ProjectModal } from "./modal";
 
 export const VIEW_TYPE_ORBIT = "orbit-project-board";
 
+/** Why a task waits, in a few words: "after Run experiments", "from 10 Jan", "after its steps". */
+export function waitingLabel(task: Task): string {
+	const w = task.waiting;
+	if (!w) return "";
+	if (w.kind === "start") return `from ${moment(w.date).format(daysBetween(today(), w.date) > 300 ? "D MMM YYYY" : "D MMM")}`;
+	if (w.kind === "steps") return "after its steps";
+	const after = displayText(w.after);
+	return `after ${after.length > 40 ? after.slice(0, 38) + "…" : after}`;
+}
+
 /** A short label like "today", "in 3 days" or "2 days late", plus a CSS state. */
 export function dueLabel(date: string, soonDays: number): { text: string; cls: string } {
 	const d = daysBetween(today(), date);
@@ -41,7 +51,7 @@ function fillFace(inner: HTMLElement, p: Project): void {
 }
 
 function progressOf(p: Project): { done: number; total: number; frac: number } {
-	const total = p.open.length + p.done.length;
+	const total = p.open.length + p.later.length + p.done.length;
 	return { done: p.done.length, total, frac: total ? p.done.length / total : 0 };
 }
 
@@ -89,10 +99,19 @@ export function renderTaskRow(
 	plugin: OrbitPlugin,
 	parent: HTMLElement,
 	task: Task,
-	opts: { showSource?: boolean; onOpen?: () => void; onChange?: () => void; star?: boolean; project?: Project } = {}
+	opts: {
+		showSource?: boolean;
+		onOpen?: () => void;
+		onChange?: () => void;
+		star?: boolean;
+		project?: Project;
+		/** Show the parent task as a small label (default: yes). */
+		showParent?: boolean;
+	} = {}
 ): void {
 	const row = parent.createDiv({ cls: "orbit-task" });
 	if (task.status === "in-progress") row.addClass("is-in-progress");
+	if (task.waiting) row.addClass("is-waiting");
 	const done = task.status === "done";
 	if (done) row.addClass("is-done");
 
@@ -128,6 +147,18 @@ export function renderTaskRow(
 	});
 
 	const chips: HTMLElement[] = [];
+	if (!done && task.waiting) {
+		const chip = createSpan({ cls: "orbit-chip is-waiting" });
+		setIcon(chip.createSpan({ cls: "orbit-chip-icon" }), task.waiting.kind === "start" ? "calendar-clock" : "corner-down-right");
+		chip.createSpan({ text: waitingLabel(task) });
+		chips.push(chip);
+	}
+	if (!done && task.step && task.step.count > 1) {
+		chips.push(createSpan({ cls: "orbit-chip is-step", text: `step ${task.step.index} of ${task.step.count}` }));
+	}
+	if (!done && task.parentText && opts.showParent !== false) {
+		chips.push(createSpan({ cls: "orbit-chip is-parent", text: displayText(task.parentText) }));
+	}
 	if (!done && task.due) {
 		const l = dueLabel(task.due, plugin.settings.soonDays);
 		const chip = createSpan({ cls: `orbit-chip ${l.cls}` });
@@ -285,7 +316,7 @@ export class OrbitView extends ItemView {
 		const keys = this.plugin.todayKeys();
 		const picked: { t: Task; p: Project }[] = [];
 		for (const p of this.active) {
-			for (const t of [...p.open, ...p.done]) {
+			for (const t of [...p.open, ...p.later, ...p.done]) {
 				if (keys.includes(this.plugin.todayKey(t))) picked.push({ t, p });
 			}
 		}
@@ -331,7 +362,7 @@ export class OrbitView extends ItemView {
 		return (
 			!f ||
 			p.name.toLowerCase().includes(f) ||
-			p.open.some((t) => t.text.toLowerCase().includes(f)) ||
+			[...p.open, ...p.later].some((t) => t.text.toLowerCase().includes(f)) ||
 			(this.showArchive && p.done.some((t) => t.text.toLowerCase().includes(f)))
 		);
 	}
@@ -393,7 +424,13 @@ export class OrbitView extends ItemView {
 
 		const tasks = card.createDiv({ cls: "orbit-card-tasks" });
 		const top = p.open.slice(0, s.topTasks);
-		if (!top.length) tasks.createDiv({ cls: "orbit-nothing", text: total ? "All done 🎉" : "Add a first to-do →" });
+		if (!top.length) {
+			const next = p.later[0];
+			tasks.createDiv({
+				cls: "orbit-nothing",
+				text: next ? `Nothing now. Next: ${waitingLabel(next)}` : total ? "All done" : "Add a first to-do",
+			});
+		}
 		for (const t of top) renderTaskRow(this.plugin, tasks, t, { showSource: t.file !== p.file, star: true });
 
 		const more = p.open.length - top.length;
@@ -401,8 +438,13 @@ export class OrbitView extends ItemView {
 		footer.createEl("button", { cls: "orbit-more", text: more > 0 ? `+${more} more` : "Details" }).addEventListener("click", () =>
 			this.showProject(p)
 		);
+		if (p.later.length) {
+			footer
+				.createEl("button", { cls: "orbit-more orbit-later-count", text: `${p.later.length} later` })
+				.addEventListener("click", () => this.showProject(p));
+		}
 		// Everything ticked off: offer to move the project to the archive.
-		if (!p.open.length && p.done.length) {
+		if (!p.open.length && !p.later.length && p.done.length) {
 			iconButton(footer, "archive", "Archive").addEventListener("click", () => void this.archive(p));
 		}
 	}

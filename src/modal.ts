@@ -1,4 +1,4 @@
-import { Modal, Notice, moment, setIcon } from "obsidian";
+import { Component, MarkdownRenderer, Modal, Notice, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
 import { Project, addTask } from "./projects";
 import { OrbitView, dueLabel, renderCircle, renderTaskRow } from "./view";
@@ -11,6 +11,8 @@ export class ProjectModal extends Modal {
 	private draftDate = "";
 	private doneOpen = false;
 	private papersOpen = false;
+	/** Owns the rendered Vision (links, embeds); replaced on every render. */
+	private md: Component | null = null;
 
 	constructor(
 		private plugin: OrbitPlugin,
@@ -27,6 +29,8 @@ export class ProjectModal extends Modal {
 	}
 
 	onClose(): void {
+		this.md?.unload();
+		this.md = null;
 		this.contentEl.empty();
 		this.onClosed();
 	}
@@ -40,6 +44,9 @@ export class ProjectModal extends Modal {
 		const p = this.project;
 		const s = this.plugin.settings;
 		const el = this.contentEl;
+		this.md?.unload();
+		this.md = new Component();
+		this.md.load();
 		el.empty();
 		el.style.setProperty("--orbit-color", p.color);
 
@@ -48,7 +55,7 @@ export class ProjectModal extends Modal {
 		const info = head.createDiv({ cls: "orbit-modal-info" });
 		info.createDiv({ cls: "orbit-modal-title", text: p.name });
 		const meta = info.createDiv({ cls: "orbit-card-meta" });
-		const total = p.open.length + p.done.length;
+		const total = p.open.length + p.later.length + p.done.length;
 		meta.createSpan({ text: total ? `${p.done.length}/${total} done` : "no tasks yet" });
 		if (p.deadline) {
 			const l = dueLabel(p.deadline, s.soonDays);
@@ -78,6 +85,8 @@ export class ProjectModal extends Modal {
 			if (p.archived) await this.view.restore(p);
 			else await this.view.archive(p);
 		});
+
+		this.renderVision(el, p);
 
 		// Quick add
 		const form = el.createEl("form", { cls: "orbit-add" });
@@ -118,6 +127,15 @@ export class ProjectModal extends Modal {
 			renderTaskRow(this.plugin, openSec, t, { showSource: t.file !== p.file, onOpen: () => this.close(), star: true });
 		}
 
+		// Tasks that wait for an earlier step or a start date
+		if (p.later.length) {
+			const laterSec = el.createDiv({ cls: "orbit-section orbit-later" });
+			laterSec.createDiv({ cls: "orbit-section-title", text: `Later (${p.later.length})` });
+			for (const t of p.later) {
+				renderTaskRow(this.plugin, laterSec, t, { showSource: t.file !== p.file, onOpen: () => this.close() });
+			}
+		}
+
 		// Done tasks
 		if (p.done.length) {
 			const det = el.createEl("details", { cls: "orbit-section orbit-done" });
@@ -130,6 +148,30 @@ export class ProjectModal extends Modal {
 		}
 
 		this.renderPapers(el, p);
+	}
+
+	/**
+	 * The project's "## Vision", large at the top, so the why is clear before the to-dos.
+	 * Rendered as Markdown, so links and lists work as in the note.
+	 */
+	private renderVision(el: HTMLElement, p: Project): void {
+		if (!p.vision) {
+			el.createDiv({ cls: "orbit-vision-hint", text: "Add a \"## Vision\" section to the project note to show it here." });
+			return;
+		}
+		const box = el.createDiv({ cls: "orbit-vision" });
+		box.createDiv({ cls: "orbit-vision-label", text: "Vision" });
+		const body = box.createDiv({ cls: "orbit-vision-body markdown-rendered" });
+		void MarkdownRenderer.render(this.app, p.vision, body, p.file.path, this.md!);
+		// Internal links in a modal aren't clickable by themselves.
+		body.addEventListener("click", (e) => {
+			const a = (e.target as HTMLElement).closest("a.internal-link");
+			if (!a) return;
+			e.preventDefault();
+			const href = a.getAttribute("data-href") ?? a.getAttribute("href") ?? "";
+			this.close();
+			void this.app.workspace.openLinkText(href, p.file.path);
+		});
 	}
 
 	/** The papers this project links to, with Copy citekeys and Make Zotero collection. */

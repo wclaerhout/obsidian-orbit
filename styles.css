@@ -551,3 +551,65 @@ details.orbit-done summary {
 		opacity: 0.6;
 	}
 }
+
+/* ---------- Steps and later tasks ---------- */
+.orbit-chip.is-step {
+	background: transparent;
+	border: 1px solid var(--background-modifier-border);
+}
+.orbit-chip.is-parent {
+	background: transparent;
+	color: var(--text-faint);
+	padding-left: 0;
+}
+.orbit-chip.is-parent::before {
+	content: "in ";
+}
+.orbit-chip.is-waiting {
+	background: transparent;
+	color: var(--text-faint);
+	padding-left: 0;
+}
+.orbit-task.is-waiting .orbit-task-text {
+	color: var(--text-muted);
+}
+.orbit-task.is-waiting input[type="checkbox"] {
+	opacity: 0.6;
+}
+button.orbit-later-count {
+	color: var(--text-faint);
+}
+
+/* ---------- Vision at the top of the project panel ---------- */
+.orbit-vision {
+	margin: 4px 0 18px;
+	padding: 14px 18px;
+	border-left: 3px solid var(--orbit-color);
+	border-radius: 8px;
+	background: var(--background-secondary);
+	max-height: 40vh;
+	overflow-y: auto;
+}
+.orbit-vision-label {
+	font-size: var(--font-ui-smaller);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--text-faint);
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+.orbit-vision-body {
+	font-size: 1.08em;
+	line-height: 1.55;
+}
+.orbit-vision-body > :first-child {
+	margin-top: 0;
+}
+.orbit-vision-body > :last-child {
+	margin-bottom: 0;
+}
+.orbit-vision-hint {
+	margin: -6px 0 14px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}

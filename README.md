@@ -16,7 +16,8 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 
 - **Board**: one circle per project, with a progress ring and its top tasks. Tick tasks right on the board.
 - **Today**: star up to three tasks (hover a task). They show above the cards and reset the next day.
-- **Project panel**: click a circle for all tasks, the deadline, and a box to add a task.
+- **Project panel**: click a circle for the project's Vision, all tasks, the deadline, and a box to add a task.
+- **Steps and later**: in a numbered list only the next step is on the board; tasks with a future start date wait until that day. The panel lists them under **Later**, with what they wait for.
 - **Papers**: the panel lists the papers a project links to.
   - **Copy citekeys** gives you `\cite{…}` or `[@…]`.
   - **Make Zotero collection** fills `Orbit/<project>` in Zotero in one click. It needs Zotero with Better BibTeX open, and it refills that collection each time.
@@ -40,6 +41,26 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 - [/] In progress
 - [x] Order solar panels ✅ 2026-12-10      or  [completion:: 2026-12-10]
 ```
+
+**Steps.** A numbered list means "one after the other". Only the first open step shows on the board; tick it and the next one appears. Bullets stay independent.
+
+```markdown
+- [ ] Build the first habitat module
+    1. [x] Pour the foundation
+    2. [ ] Assemble pressure shell      ← on the board, "step 2 of 4"
+    3. [ ] Install life support         ← later
+    4. [ ] Leak test at 1 bar           ← later
+```
+
+A task with numbered steps under it appears once its steps are done. Anything nested under a waiting task waits too.
+
+**For later.** A start date hides a task until that day:
+
+```markdown
+- [ ] Ask ESA for a launch slot [start:: 2027-01-11]     or  🛫 2027-01-11
+```
+
+**Vision.** A `## Vision` section in the project note is shown large at the top of the project panel, so the why sits above the to-dos.
 
 **Papers** are linked notes with a `citekey` property, or notes in a folder called `Literature`, `References`, `Papers` or `Zotero`.
 
