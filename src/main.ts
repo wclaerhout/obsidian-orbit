@@ -32,6 +32,16 @@ export default class OrbitPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "new-project",
+			name: "New project",
+			callback: async () => {
+				await this.activateView();
+				const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_ORBIT)[0]?.view;
+				if (view instanceof OrbitView) view.newProject();
+			},
+		});
+
+		this.addCommand({
 			id: "refresh-board",
 			name: "Refresh project board",
 			callback: () => this.refreshViews(),

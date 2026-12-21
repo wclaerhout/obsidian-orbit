@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, MarkdownView, Modal, TFile, TFolder, moment, normalizePath } from "obsidian";
+import { App, FuzzySuggestModal, MarkdownView, Modal, Notice, TFile, TFolder, moment, normalizePath } from "obsidian";
 import type { OrbitSettings } from "./settings";
 import type { Project } from "./projects";
 import { today } from "./projects";
@@ -6,6 +6,7 @@ import { hasCitekeyField } from "./cite";
 import { literatureFolder } from "./papers";
 import {
 	DEFAULT_MEETING_BODY,
+	DEFAULT_PROJECT_NOTE,
 	addLiteratureLink,
 	addTriedLine,
 	fillTemplate,
@@ -180,15 +181,8 @@ export async function createMeeting(
 	const base = home.folder.isRoot() ? "" : home.folder.path + "/";
 	const folder = await ensureFolder(app, `${base}${dirName}`);
 
-	let body = DEFAULT_MEETING_BODY;
-	const tplPath = s.meetingTemplate.trim();
-	if (tplPath) {
-		const tpl =
-			app.vault.getAbstractFileByPath(normalizePath(tplPath.endsWith(".md") ? tplPath : tplPath + ".md")) ??
-			app.metadataCache.getFirstLinkpathDest(tplPath, "");
-		if (!(tpl instanceof TFile)) throw new Error(`Meeting template "${tplPath}" not found. Check Settings → Orbit.`);
-		body = fillTemplate(await app.vault.read(tpl), { title, date, time: m.time });
-	}
+	const tpl = await readTemplate(app, s.meetingTemplate, "Meeting template");
+	const body = tpl === null ? DEFAULT_MEETING_BODY : fillTemplate(tpl, { title, date, time: m.time });
 	const file = await app.vault.create(freePath(app, folder, meetingFileName(date, title)), body);
 	const tag = s.meetingTag.trim().replace(/^#/, "");
 	await app.fileManager.processFrontMatter(file, (fm) => {
@@ -281,5 +275,122 @@ export class LiteratureSuggest extends FuzzySuggestModal<TFile> {
 	}
 	onChooseItem(f: TFile): void {
 		this.onPick(f);
+	}
+}
+
+/** Read a template note by path ("Templates/Project.md" or "Templates/Project"); null if no path is set. */
+async function readTemplate(app: App, path: string, what: string): Promise<string | null> {
+	const p = path.trim();
+	if (!p) return null;
+	const tpl =
+		app.vault.getAbstractFileByPath(normalizePath(p.endsWith(".md") ? p : p + ".md")) ?? app.metadataCache.getFirstLinkpathDest(p, "");
+	if (!(tpl instanceof TFile)) throw new Error(`${what} "${p}" not found. Check Settings → Orbit.`);
+	return app.vault.read(tpl);
+}
+
+/**
+ * Make a new project: the folder `Projects/<Name>/` with the note `<Name>.md` in it, from the
+ * project template (or Orbit's own). With no project folder set, the folder goes at the top of
+ * the vault and the note gets the project tag. Never overwrites anything.
+ */
+export async function createProject(app: App, s: OrbitSettings, name: string, kind?: string): Promise<TFile> {
+	const clean = safeFileName(name);
+	if (!clean) throw new Error("Give the project a name.");
+	const root = s.projectFolder.trim() ? normalizePath(s.projectFolder) : "";
+	const folderPath = normalizePath(root ? `${root}/${clean}` : clean);
+	const notePath = normalizePath(`${folderPath}/${clean}.md`);
+	if (app.vault.getAbstractFileByPath(folderPath) || (root && app.vault.getAbstractFileByPath(normalizePath(`${root}/${clean}.md`)))) {
+		throw new Error(`There is already a project or folder called "${clean}".`);
+	}
+	if (root) await ensureFolder(app, root);
+	await ensureFolder(app, folderPath);
+	const tpl = await readTemplate(app, s.projectTemplate, "Project template");
+	const body = fillTemplate(tpl ?? DEFAULT_PROJECT_NOTE, { title: clean, date: today() });
+	const file = await app.vault.create(notePath, body);
+	const tag = s.projectTag.trim().replace(/^#/, "");
+	if (kind || (!root && tag)) {
+		await app.fileManager.processFrontMatter(file, (fm) => {
+			if (kind) fm.kind = kind;
+			if (!root && tag) {
+				const tags: string[] = Array.isArray(fm.tags) ? fm.tags.map(String) : typeof fm.tags === "string" ? [fm.tags] : [];
+				if (!tags.some((t) => t.replace(/^#/, "").toLowerCase() === tag.toLowerCase())) tags.push(tag);
+				fm.tags = tags;
+			}
+		});
+	}
+	return file;
+}
+
+/** Asks for a name (and optionally a kind), then makes the project. */
+export class NewProjectModal extends Modal {
+	private name = "";
+	private kind: string | undefined;
+
+	constructor(
+		app: App,
+		private s: OrbitSettings,
+		private kinds: string[],
+		preselect: string | undefined,
+		private onMade: (file: TFile) => void
+	) {
+		super(app);
+		this.kind = preselect;
+		this.modalEl.addClass("orbit-new-project");
+	}
+
+	onOpen(): void {
+		this.titleEl.setText("New project");
+		const form = this.contentEl.createEl("form", { cls: "orbit-new-project-form" });
+		const input = form.createEl("input", { type: "text", attr: { placeholder: "Project name", "aria-label": "Project name" } });
+		input.addEventListener("input", () => (this.name = input.value));
+		const where = form.createDiv({ cls: "orbit-inline-form-hint" });
+		const showWhere = () => {
+			const n = safeFileName(this.name) || "Name";
+			const root = this.s.projectFolder.trim();
+			where.setText(root ? `${root}/${n}/${n}.md` : `${n}/${n}.md`);
+		};
+		input.addEventListener("input", showWhere);
+		showWhere();
+
+		const row = form.createDiv({ cls: "orbit-kinds" });
+		const drawKinds = () => {
+			row.empty();
+			for (const k of this.kinds) {
+				const on = k === this.kind;
+				const b = row.createEl("button", { cls: "orbit-kind" + (on ? " is-active" : ""), text: k.charAt(0).toUpperCase() + k.slice(1), attr: { type: "button" } });
+				b.setAttribute("aria-pressed", String(on));
+				b.addEventListener("click", () => {
+					this.kind = on ? undefined : k;
+					drawKinds();
+				});
+			}
+		};
+		drawKinds();
+
+		const buttons = form.createDiv({ cls: "modal-button-container" });
+		buttons.createEl("button", { text: "Cancel", attr: { type: "button" } }).addEventListener("click", () => this.close());
+		const make = buttons.createEl("button", { text: "Create project", cls: "mod-cta", attr: { type: "submit" } });
+		form.addEventListener("submit", async (e) => {
+			e.preventDefault();
+			if (!safeFileName(this.name)) {
+				input.focus();
+				return;
+			}
+			make.disabled = true;
+			try {
+				const file = await createProject(this.app, this.s, this.name, this.kind);
+				this.close();
+				this.onMade(file);
+			} catch (err) {
+				new Notice(`Orbit: ${(err as Error).message}`, 8000);
+			} finally {
+				make.disabled = false;
+			}
+		});
+		window.setTimeout(() => input.focus(), 0);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }

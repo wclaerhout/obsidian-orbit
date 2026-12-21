@@ -26,6 +26,8 @@ export interface OrbitSettings {
 	meetingFolder: string;
 	/** Notes with this tag are meetings. */
 	meetingTag: string;
+	/** Note used as the template for "New project"; empty = Orbit's own (templates/Project.md). */
+	projectTemplate: string;
 	/** Note used as the template for "New meeting"; empty = Orbit's own. */
 	meetingTemplate: string;
 	/** After "Add", open the note right away (no form in the panel). Thought and meeting: the new note; paper and result: the project note at the new line. */
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	meetingFolder: "Meetings",
 	meetingTag: "meeting",
 	meetingTemplate: "",
+	projectTemplate: "",
 	openAfter: { thought: false, meeting: true, paper: false, result: false },
 	collapseVision: false,
 	settingsVersion: 2,
@@ -99,6 +102,18 @@ export class OrbitSettingTab extends PluginSettingTab {
 			.addText((t) =>
 				t.setPlaceholder("project").setValue(s.projectTag).onChange(async (v) => {
 					s.projectTag = v.trim().replace(/^#/, "");
+					await save();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Project template")
+			.setDesc(
+				'The note that "New project" starts from, for example Templates/Project.md. {{title}} and {{date}} are filled in. Leave empty for Orbit\'s own: Vision, Tasks, Tried and Literature.'
+			)
+			.addText((t) =>
+				t.setPlaceholder("Templates/Project.md").setValue(s.projectTemplate).onChange(async (v) => {
+					s.projectTemplate = v.trim();
 					await save();
 				})
 			);

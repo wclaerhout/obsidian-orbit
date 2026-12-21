@@ -14,6 +14,7 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 
 ## The board
 
+- **New project**: one click (or the command **Orbit: New project**). Give a name, pick a kind if you like, and Orbit makes `Projects/<Name>/<Name>.md` from the project template and opens its panel.
 - **Cards**: one circle per project, with a progress ring, the deadline, the next meeting and the top tasks. Tick tasks right on the card.
 - **Kinds**: give a project a kind in its panel (Main, Teaching, Tool, Side, or **+** for your own). The board groups projects by kind; the buttons above it show one kind at a time.
 - **Pin**: keeps a project at the very top until you unpin it.
@@ -117,7 +118,7 @@ pinned: true           # always at the top
 status: archived       # set by Archive
 ```
 
-**Templates**: [`templates/Project.md`](templates/Project.md) and [`templates/Meeting.md`](templates/Meeting.md) have the sections and properties Orbit uses. Copy them into your templates folder; in Orbit's settings, point **Meeting template** at the meeting one. They are updated with each version that changes what Orbit reads.
+**Templates**: [`templates/Project.md`](templates/Project.md) and [`templates/Meeting.md`](templates/Meeting.md) have the sections and properties Orbit uses. New projects and meetings use them by default; to use your own versions, copy them into your templates folder and point **Project template** and **Meeting template** in Orbit's settings at them. They are updated with each version that changes what Orbit reads.
 
 The `example/` folder has two sample projects to try.
 

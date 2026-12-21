@@ -1375,3 +1375,19 @@ details.orbit-papers summary {
 		display: none;
 	}
 }
+
+/* ---------- New project ---------- */
+.orbit-new-project-form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.orbit-new-project-form input[type="text"] {
+	width: 100%;
+}
+.orbit-new-project-form .orbit-kinds {
+	margin-top: 0;
+}
+.orbit-new-project {
+	--orbit-color: var(--interactive-accent);
+}

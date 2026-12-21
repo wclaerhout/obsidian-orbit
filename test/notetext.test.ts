@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
 	addLiteratureLink,
 	addTriedLine,
+	DEFAULT_PROJECT_NOTE,
 	countsForTasks,
 	fillTemplate,
 	hasLinkTo,
@@ -135,4 +136,9 @@ test("Today picks follow a renamed note or folder", () => {
 
 test("an empty result gives a dated line to finish in the note", () => {
 	assert.equal(addTriedLine("## Tried\n- 2026-12-09 old\n", "2026-12-21", ""), "## Tried\n- 2026-12-21 \n- 2026-12-09 old\n");
+});
+
+test("Orbit's own project note matches templates/Project.md", async () => {
+	const { readFileSync } = await import("node:fs");
+	assert.equal(DEFAULT_PROJECT_NOTE, readFileSync("templates/Project.md", "utf8"));
 });

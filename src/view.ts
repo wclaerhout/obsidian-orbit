@@ -3,6 +3,7 @@ import type OrbitPlugin from "./main";
 import { Project, Task, archiveProject, loadAllProjects, meetingWhen, nextMeeting, openTask, restoreProject, setPinned, today, toggleTask } from "./projects";
 import { addDays, daysBetween } from "./parse";
 import { ProjectModal } from "./modal";
+import { NewProjectModal } from "./notes";
 import { kindsInUse, parseKinds, sectionTitle } from "./kinds";
 import { Ev, asSources, eventsOf, eventMark, legend, passesKind, relLabel, withLine } from "./schedule";
 
@@ -251,6 +252,7 @@ export class OrbitView extends ItemView {
 			this.filter = this.searchEl.value.trim().toLowerCase();
 			this.renderBody();
 		});
+		iconButton(tools, "plus", "New project", "orbit-tool orbit-new-project-btn").addEventListener("click", () => this.newProject());
 		this.timelineBtn = iconButton(tools, "calendar-range", "Timeline", "orbit-tool");
 		this.timelineBtn.addEventListener("click", () => {
 			this.mode = this.mode === "timeline" ? "board" : "timeline";
@@ -715,6 +717,23 @@ export class OrbitView extends ItemView {
 		} catch (err) {
 			new Notice(`Orbit: ${(err as Error).message}`);
 		}
+	}
+
+	/** Ask for a name, make the folder and note, and open the new project's panel. */
+	newProject(): void {
+		const s = this.plugin.settings;
+		const kinds = parseKinds(s.kinds);
+		const f = this.kindFilter;
+		new NewProjectModal(this.app, s, kinds, kinds.includes(f) ? f : undefined, (file) => {
+			new Notice(`Made ${file.parent?.path ?? file.path}`);
+			// Obsidian needs a moment to read the new note; try a few times.
+			let tries = 0;
+			const show = async () => {
+				await this.refresh();
+				if (!this.showProjectByPath(file.path) && ++tries < 8) window.setTimeout(() => void show(), 250);
+			};
+			window.setTimeout(() => void show(), 150);
+		}).open();
 	}
 
 	/** Open a project's panel by the path of its note (used by Coming up). */
