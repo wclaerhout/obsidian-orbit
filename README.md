@@ -1,6 +1,6 @@
 # Orbit
 
-A morning overview of your projects in Obsidian. Everything stays in your Markdown notes; Orbit is a view on top of them.
+Your projects in Obsidian: a morning overview, and a workspace per project to start work, note things down and keep the project tidy. Everything stays in plain Markdown notes in plain folders; Orbit is a view on top of them.
 
 ![Board](docs/board.png)
 
@@ -18,14 +18,17 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 - **Kinds**: give each project a kind in its panel (Main, Teaching, Tool, Side, or **+** for your own). The board groups projects by kind under a small header, in the order of the list in the settings. The buttons above the board show one kind at a time; Orbit remembers your choice.
 - **Pin**: the pin on a card keeps that project at the very top, above main work, until you unpin it.
 - **Today**: star up to three tasks (hover a task). They show above the cards and reset the next day.
-- **Coming up**: a side panel with your next meeting on top and, day by day, the meetings, deadlines and due tasks of the next six weeks. Overdue tasks come first. It follows the kind filter of the board. Click an item to open it.
+- **Coming up**: a side panel with your next meeting on top and, day by day, the meetings, deadlines and due tasks of the next six weeks. Overdue tasks and passed deadlines come first; a meeting in the past is just past, never overdue. Meetings have a calendar, deadlines a flag, tasks a checkbox. It follows the kind filter of the board. Click an item to open it.
 - **Timeline**: one row per project, from last week to six weeks ahead, with a mark for every meeting, deadline and due task. Click a mark to see what it is.
-- **Project panel**: click a circle for the project's Vision, all tasks, the deadline, and a box to add a task.
-- **Add thought**: write a thought in the panel; it is saved as a new note in the project folder. **Notes** lists the project's notes, newest first: click one to read it right in the panel, the arrow opens it.
-- **New meeting**: title, date, time and attendees; Orbit makes the note in the project's `Meetings` folder (from your template if you set one) and opens it. **Meetings** lists them, newest first.
-- **Add literature**: type the name of a paper note from your literature folder and pick it; Orbit adds `- [[paper]]` to `Literature.md` in the project folder. The paper then shows under Papers.
-- **Steps and later**: in a numbered list only the next step is on the board; tasks with a future start date wait until that day. The panel lists them under **Later**, with what they wait for.
-- **Papers**: the panel lists the papers a project links to.
+- **Project panel**: click a circle. At the top the Vision, the deadline (flag) and the next meeting (calendar); then all tasks and a box to add one; then Notes, Timeline and Papers. The Vision can start folded (settings).
+- **Four quick captures** in the panel:
+  - **Add thought**: just write. It becomes a note in the project folder; the title is the first line unless you give one.
+  - **New meeting**: title, date, time and attendees. Orbit makes the note in the project's `Meetings` folder (from your template if you set one) and opens it.
+  - **Add literature**: type the name of a paper note from your literature folder and pick it, with an optional "why". Orbit adds `- [[paper]]: why` under `## Literature` in the project note.
+  - **Add result**: one line, "what I tried → what came out". Orbit puts it at the top of `## Tried` in the project note with today's date.
+- **Notes**: the project's notes, recently edited first (subfolders too; not the project note or meetings). Click one to open it.
+- **Timeline** (per project): what you tried, meetings and the deadline, newest first. **Only tried** and a search box answer "did I try this already?".
+- **Papers**: the papers a project links to.
   - **Copy citekeys** gives you `\cite{…}` or `[@…]`.
   - **Make Zotero collection** fills `Orbit/<project>` in Zotero in one click. It needs Zotero with Better BibTeX open, and it refills that collection each time.
 - **Archive**: finished projects move off the board; restore them any time.
@@ -38,7 +41,7 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 
 **Projects.** A project is one of these:
 - a note in `Projects/`;
-- a folder `Projects/Name/` with a note `Name.md`, where tasks from all notes in the folder count;
+- a folder `Projects/Name/` with a note `Name.md`, so its thoughts and meetings live with it (see which checkboxes count, below);
 - any note tagged `#project`.
 
 **Tasks** are normal checkboxes, with dates in the Tasks or Dataview style:
@@ -89,9 +92,30 @@ A meeting note outside the project folder can point to its project with `project
 
 **Vision.** A `## Vision` section in the project note is shown large at the top of the project panel, so the why sits above the to-dos.
 
-**Papers** are linked notes with a `citekey` property, or notes in a folder called `Literature`, `References`, `Papers` or `Zotero`.
+**Papers** are linked notes with a `citekey` property, or notes in your literature folder (set it in the settings, or Orbit uses the top-most folder called `Literature`, `References`, `Papers` or `Zotero`). Papers stay in that folder and are only linked, so one paper can belong to several projects.
 
-**Thoughts and the literature list.** Notes you make with Add thought go in the project folder, next to the project note, with a `created` date. Add literature keeps its links in `Literature.md` in the project folder. If a project is still a single note in `Projects/`, Orbit asks to make a folder for it first and moves the note in (links keep working). For a project that is only tagged `#project` elsewhere, new notes go next to the project note with `project: "[[Name]]"`, and papers go under `## Literature` in the project note.
+**Which checkboxes are tasks.** The project note and meeting notes. Checkboxes in thoughts, reading lists and plans stay out of the board, unless the note has `tasks: true` in its properties. (The setting "Collect tasks from every note in the project folder" brings back the old way; then `tasks: false` keeps a note out.)
+
+**Tried.** One line per attempt under `## Tried` in the project note. Write only what you might otherwise try again; a line with no date or no arrow is fine too, and still searchable.
+
+```markdown
+## Tried
+- 2026-12-21 Lowered the threshold → doesn't close the gap, best 0.84
+- 2026-12-09 Graded similarity → slightly better than exact matching
+```
+
+**A project folder** in practice:
+
+```
+Projects/HDCalign/
+  HDCalign.md          ← Vision, Tasks, Tried, Literature
+  Graded similarity.md ← a thought
+  Meetings/
+    2027-01-08 Meeting Carlos.md
+Literature/            ← your paper notes, shared by all projects
+```
+
+If a project is still a single note in `Projects/`, the first thought or meeting asks to make its folder and moves the note in (links keep working). For a project tagged `#project` elsewhere, new notes go next to it with `project: "[[Name]]"`.
 
 **Project properties** (all optional):
 
@@ -106,7 +130,7 @@ status: archived       # set by the Archive button
 
 The `example/` folder has two sample projects to try.
 
-**What Orbit changes in your notes.** It ticks checkboxes, adds tasks under your Tasks heading, and sets a few properties: `kind`, `pinned`, and `status`/`archived-on` (Archive and Restore). Add thought, New meeting and Add literature make new notes, add a link to `Literature.md`, and can move a single-note project into its own folder after asking. It never changes anything else.
+**What Orbit changes in your notes.** It ticks checkboxes, adds tasks under your Tasks heading, adds lines under `## Tried` and `## Literature` in the project note, makes new notes for thoughts and meetings (never over an existing one), and sets a few properties: `kind`, `pinned`, `status`/`archived-on`, and on new notes `created`, `date`, `time`, `attendees` and `tags`. Moving a single-note project into its own folder only happens after you say yes. It never changes anything else, and every note stays readable without Orbit.
 
 ## Development
 

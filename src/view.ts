@@ -1,6 +1,6 @@
 import { ItemView, Notice, WorkspaceLeaf, debounce, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
-import { Project, Task, archiveProject, loadAllProjects, openTask, restoreProject, setPinned, today, toggleTask } from "./projects";
+import { Project, Task, archiveProject, loadAllProjects, meetingWhen, nextMeeting, openTask, restoreProject, setPinned, today, toggleTask } from "./projects";
 import { addDays, daysBetween } from "./parse";
 import { ProjectModal } from "./modal";
 import { kindsInUse, parseKinds, sectionTitle } from "./kinds";
@@ -508,11 +508,32 @@ export class OrbitView extends ItemView {
 		const meta = head.createDiv({ cls: "orbit-card-meta" });
 		const { done, total } = progressOf(p);
 		meta.createSpan({ text: total ? `${done}/${total} done` : "no tasks yet" });
-		if (p.deadline) {
-			const l = dueLabel(p.deadline, s.soonDays);
-			meta.createSpan({ cls: `orbit-chip ${l.cls}`, text: `deadline ${l.text}` });
-		}
 		if (p.status) meta.createSpan({ cls: "orbit-chip is-status", text: p.status });
+
+		// Deadline, then the next meeting, each on its own line; a meeting never takes a task slot.
+		const m = nextMeeting(p);
+		if (p.deadline || m) {
+			const dates = card.createDiv({ cls: "orbit-dates orbit-card-dates" });
+			if (p.deadline) {
+				const l = dueLabel(p.deadline, s.soonDays);
+				const row = dates.createDiv({ cls: `orbit-date-line is-deadline ${l.cls}` });
+				setIcon(row.createSpan({ cls: "orbit-date-icon" }), "flag");
+				row.createSpan({ text: `Deadline ${l.text}` });
+			}
+			if (m) {
+				const row = dates.createDiv({ cls: "orbit-date-line is-meeting", attr: { role: "button", tabindex: "0", "aria-label": `Open ${m.title}` } });
+				setIcon(row.createSpan({ cls: "orbit-date-icon" }), "calendar");
+				row.createSpan({ cls: "orbit-date-text", text: `${m.title} · ${meetingWhen(m.date, m.time)}` });
+				const go = () => void this.app.workspace.getLeaf(false).openFile(m.file);
+				row.addEventListener("click", go);
+				row.addEventListener("keydown", (e) => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						go();
+					}
+				});
+			}
+		}
 
 		const tasks = card.createDiv({ cls: "orbit-card-tasks" });
 		const top = p.open.slice(0, s.topTasks);
@@ -629,7 +650,7 @@ export class OrbitView extends ItemView {
 				for (const e of events) {
 					const i = seen.get(e.date) ?? 0;
 					seen.set(e.date, i + 1);
-					const dx = (i - ((perDay.get(e.date) ?? 1) - 1) / 2) * 12;
+					const dx = (i - ((perDay.get(e.date) ?? 1) - 1) / 2) * 15;
 					const m = track.createEl("button", { cls: "orbit-tl-mark", attr: { "aria-label": `${e.title}, ${moment(e.date).format("D MMM")}` } });
 					m.style.left = `calc(${pct(e.date)} + ${dx}px)`;
 					eventMark(m, e.type, p.color);

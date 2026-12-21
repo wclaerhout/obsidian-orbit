@@ -47,8 +47,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ steps.v.outputs.version }}" \
+          V="${{ steps.v.outputs.version }}"
+          # Release notes from docs/releases/<version>.md if there is one, else GitHub's list of changes.
+          if [ -f "docs/releases/$V.md" ]; then NOTES=(--notes-file "docs/releases/$V.md"); else NOTES=(--generate-notes); fi
+          gh release create "$V" \
             --target "${GITHUB_SHA}" \
-            --title "${{ steps.v.outputs.version }}" \
-            --generate-notes \
+            --title "$V" \
+            "${NOTES[@]}" \
             main.js manifest.json styles.css

@@ -108,8 +108,8 @@ export class ComingUpView extends ItemView {
 		}
 		el.createDiv({ cls: "orbit-coming-scope", text: words ? `Only ${words}, as on the board` : "All projects, the next six weeks" });
 
-		// Overdue tasks first, then day by day.
-		const shown = all.filter((e) => this.show[e.type] && (e.date >= t || e.type === "task"));
+		// Overdue tasks and passed deadlines first (a meeting in the past is just past), then day by day.
+		const shown = all.filter((e) => this.show[e.type] && (e.date >= t || e.type === "task" || e.type === "deadline"));
 		const list2 = el.createDiv({ cls: "orbit-agenda" });
 		if (!shown.length) {
 			list2.createDiv({ cls: "orbit-empty-hint", text: "Nothing coming up." });

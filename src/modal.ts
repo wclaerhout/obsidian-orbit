@@ -1,31 +1,52 @@
 import { Component, MarkdownRenderer, Modal, Notice, Platform, TFile, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
-import { Project, addTask, setProjectKind, today } from "./projects";
+import { Meeting, Project, addTask, meetingWhen, nextMeeting, setProjectKind, today } from "./projects";
 import { addKind, kindChoices, kindLabel, normalizeKind, parseKinds } from "./kinds";
 import { OrbitView, dueLabel, renderCircle, renderTaskRow } from "./view";
 import { collectPapers, sendToZotero, zoteroLink } from "./papers";
 import { citeString } from "./cite";
-import { LiteratureSuggest, addLiterature, createMeeting, createThought, listProjectNotes, literatureNotes } from "./notes";
-import { noteBody } from "./notetext";
+import { LiteratureSuggest, addLiterature, addTried, createMeeting, createThought, listProjectNotes, literatureNotes } from "./notes";
+import type { TriedEntry } from "./notetext";
 
-/** Detail panel for one project: all tasks, deadline, and a box to add a task. */
+type Form = "thought" | "meeting" | "literature" | "result";
+
+/** One row of the project timeline. */
+interface TimelineItem {
+	kind: "tried" | "meeting" | "deadline";
+	date?: string;
+	time?: string;
+	title: string;
+	detail?: string;
+	meeting?: Meeting;
+	tried?: TriedEntry;
+}
+
+/**
+ * The project workspace: Vision, deadline and next meeting at the top, then tasks, notes,
+ * the project's timeline (what was tried, meetings, deadline) and its papers.
+ * Four quick captures: a thought, a meeting, a paper, a result.
+ */
 export class ProjectModal extends Modal {
 	private draftText = "";
 	private draftDate = "";
 	private doneOpen = false;
 	private papersOpen = false;
 	private notesOpen = false;
-	private meetingsOpen = false;
-	/** Notes whose text is shown in the Notes list. */
-	private expanded = new Set<string>();
-	/** The open "Add thought" or "New meeting" form, with what was typed so far (kept across refreshes). */
-	private form: "thought" | "meeting" | null = null;
-	private thought = { title: "", text: "" };
-	private meeting = { title: "", date: "", time: "", attendees: "" };
+	private timelineOpen = false;
+	private visionOpen = false;
+	/** Timeline filter and search, kept while the panel is open. */
+	private onlyTried = false;
+	private search = "";
 	/** Put the cursor in "Add a task" only when the panel opens, not on every refresh (it pops up the keyboard on phones). */
 	private focused = false;
-	/** Owns the rendered Vision (links, embeds); replaced on every render. */
+	/** Owns rendered Markdown (Vision); replaced on every render. */
 	private md: Component | null = null;
+	/** The open capture form, with what was typed so far (kept across refreshes). */
+	private form: Form | null = null;
+	private thought = { title: "", text: "" };
+	private meeting = { title: "", date: "", time: "", attendees: "" };
+	private paper: { file: TFile; why: string } | null = null;
+	private result = "";
 
 	constructor(
 		private plugin: OrbitPlugin,
@@ -70,49 +91,33 @@ export class ProjectModal extends Modal {
 		const meta = info.createDiv({ cls: "orbit-card-meta" });
 		const total = p.open.length + p.later.length + p.done.length;
 		meta.createSpan({ text: total ? `${p.done.length}/${total} done` : "no tasks yet" });
-		if (p.deadline) {
-			const l = dueLabel(p.deadline, s.soonDays);
-			const date = moment(p.deadline).format("D MMM YYYY");
-			meta.createSpan({ cls: `orbit-chip ${l.cls}`, text: l.cls ? `deadline ${date} · ${l.text}` : `deadline ${date}` });
-		}
 		if (p.status) meta.createSpan({ cls: "orbit-chip is-status", text: p.status });
 		if (p.description) info.createDiv({ cls: "orbit-modal-desc", text: p.description });
+		this.renderDates(info, p);
 		this.renderKinds(info, p);
 
 		const actions = head.createDiv({ cls: "orbit-modal-actions" });
-		const openBtn = actions.createEl("button", { cls: "orbit-open-note" });
-		setIcon(openBtn.createSpan(), "file-text");
-		openBtn.createSpan({ text: "Open note" });
-		openBtn.addEventListener("click", async () => {
-			this.close();
-			await this.app.workspace.getLeaf(false).openFile(p.file);
-		});
-		this.actionButton(actions, "book-open", "Add literature", "Link a paper note from your literature folder to this project", () =>
-			this.pickLiterature()
+		this.actionButton(actions, "file-text", "Open note", "Open the project note", () => void this.openFile(p.file));
+		this.actionButton(actions, "lightbulb", "Add thought", "Write a thought; it becomes a note in the project folder", () => this.toggleForm("thought"), this.form === "thought");
+		this.actionButton(actions, "calendar-plus", "New meeting", "Make a meeting note in the project's Meetings folder", () => this.toggleForm("meeting"), this.form === "meeting");
+		this.actionButton(actions, "book-open", "Add literature", "Link a paper note under ## Literature in the project note", () => this.pickLiterature(), this.form === "literature");
+		this.actionButton(actions, "flask-conical", "Add result", "Note what you tried and what came out, under ## Tried", () => this.toggleForm("result"), this.form === "result");
+		this.actionButton(
+			actions,
+			p.archived ? "rotate-ccw" : "archive",
+			p.archived ? "Restore" : "Archive",
+			p.archived ? "Put this project back on the board" : "Project finished: move it off the board into the archive",
+			async () => {
+				this.close();
+				if (p.archived) await this.view.restore(p);
+				else await this.view.archive(p);
+			}
 		);
-		this.actionButton(actions, "lightbulb", "Add thought", "Write a thought as a new note in this project", () => {
-			this.form = this.form === "thought" ? null : "thought";
-			this.render();
-		}, this.form === "thought");
-		this.actionButton(actions, "calendar-plus", "New meeting", "Make a meeting note in this project's Meetings folder", () => {
-			this.form = this.form === "meeting" ? null : "meeting";
-			this.render();
-		}, this.form === "meeting");
-		const archBtn = actions.createEl("button", { cls: "orbit-open-note orbit-archive-btn" });
-		setIcon(archBtn.createSpan(), p.archived ? "rotate-ccw" : "archive");
-		archBtn.createSpan({ text: p.archived ? "Restore" : "Archive" });
-		archBtn.setAttribute(
-			"aria-label",
-			p.archived ? "Put this project back on the board" : "Project finished: move it off the board into the archive"
-		);
-		archBtn.addEventListener("click", async () => {
-			this.close();
-			if (p.archived) await this.view.restore(p);
-			else await this.view.archive(p);
-		});
 
 		if (this.form === "thought") this.renderThoughtForm(el, p);
 		if (this.form === "meeting") this.renderMeetingForm(el, p);
+		if (this.form === "literature") this.renderLiteratureForm(el, p);
+		if (this.form === "result") this.renderResultForm(el, p);
 
 		this.renderVision(el, p);
 
@@ -177,8 +182,42 @@ export class ProjectModal extends Modal {
 		}
 
 		this.renderNotes(el, p);
-		this.renderMeetings(el, p);
+		this.renderTimeline(el, p);
 		this.renderPapers(el, p);
+	}
+
+	/** Deadline (flag, countdown) and next meeting (calendar, time, attendees), each on its own line. */
+	private renderDates(parent: HTMLElement, p: Project): void {
+		const s = this.plugin.settings;
+		const m = nextMeeting(p);
+		if (!p.deadline && !m) return;
+		const box = parent.createDiv({ cls: "orbit-dates" });
+		if (p.deadline) {
+			const l = dueLabel(p.deadline, s.soonDays);
+			const row = box.createDiv({ cls: `orbit-date-line is-deadline ${l.cls}` });
+			setIcon(row.createSpan({ cls: "orbit-date-icon" }), "flag");
+			row.createSpan({ text: `Deadline ${moment(p.deadline).format("D MMM YYYY")}` });
+			row.createSpan({ cls: "orbit-date-rel", text: l.text });
+		}
+		if (m) {
+			const row = box.createDiv({ cls: "orbit-date-line is-meeting", attr: { role: "button", tabindex: "0" } });
+			setIcon(row.createSpan({ cls: "orbit-date-icon" }), "calendar");
+			row.createSpan({ text: `${m.title} · ${meetingWhen(m.date, m.time)}` });
+			if (m.attendees.length) row.createSpan({ cls: "orbit-date-rel", text: m.attendees.join(", ") });
+			const go = () => void this.openFile(m.file);
+			row.addEventListener("click", go);
+			row.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					go();
+				}
+			});
+		}
+	}
+
+	private toggleForm(f: Form): void {
+		this.form = this.form === f ? null : f;
+		this.render();
 	}
 
 	private actionButton(parent: HTMLElement, icon: string, text: string, label: string, onClick: () => void, active = false): void {
@@ -202,88 +241,77 @@ export class ProjectModal extends Modal {
 		});
 	}
 
-	private async openFile(f: TFile): Promise<void> {
+	private async openFile(f: TFile, line?: number): Promise<void> {
 		this.close();
-		await this.app.workspace.getLeaf(false).openFile(f);
+		await this.app.workspace.getLeaf(false).openFile(f, line !== undefined ? { eState: { line } } : undefined);
 	}
 
-	/** Search the paper notes and add the chosen one to the project's literature list. */
-	private pickLiterature(): void {
-		const s = this.plugin.settings;
-		const p = this.project;
-		const linked = new Set(this.paperPaths());
-		const items = literatureNotes(this.app, s).filter((f) => !linked.has(f.path));
-		new LiteratureSuggest(this.app, items, async (f) => {
-			try {
-				const added = await addLiterature(this.app, s, p, f);
-				new Notice(added ? `Added ${f.basename} to the papers of ${p.name}` : `${f.basename} was already in the list`);
-				this.papersOpen = true;
-				this.plugin.refreshViews();
-			} catch (err) {
-				new Notice(`Orbit: ${(err as Error).message}`);
-			}
-		}).open();
-	}
-
-	private paperPaths(): string[] {
-		return collectPapers(this.app, this.plugin.settings, this.project).map((x) => x.file.path);
-	}
-
-	/** Small form: a title and the thought. Saves a new note in the project folder. */
-	private renderThoughtForm(el: HTMLElement, p: Project): void {
-		const s = this.plugin.settings;
-		const box = el.createEl("form", { cls: "orbit-inline-form" });
-		const title = box.createEl("input", { type: "text", attr: { placeholder: "Title of the thought", "aria-label": "Title" } });
-		title.value = this.thought.title;
-		title.addEventListener("input", () => (this.thought.title = title.value));
-		const text = box.createEl("textarea", { attr: { placeholder: "Write it down…", "aria-label": "Thought", rows: "5" } });
-		text.value = this.thought.text;
-		text.addEventListener("input", () => (this.thought.text = text.value));
+	/** Bottom row of a capture form: a hint, Cancel and the main button. */
+	private formRow(box: HTMLElement, hint: string, submit: string): HTMLButtonElement {
 		const row = box.createDiv({ cls: "orbit-inline-form-row" });
-		row.createSpan({ cls: "orbit-inline-form-hint", text: "Saved as a note in the project folder." });
+		row.createSpan({ cls: "orbit-inline-form-hint", text: hint });
 		const cancel = row.createEl("button", { text: "Cancel", attr: { type: "button" } });
 		cancel.addEventListener("click", () => {
 			this.form = null;
+			this.paper = null;
 			this.render();
 		});
-		const save = row.createEl("button", { text: "Save thought", cls: "mod-cta", attr: { type: "submit" } });
-		const submit = async () => {
-			if (!title.value.trim()) {
-				new Notice("Give the thought a title.");
-				title.focus();
-				return;
-			}
-			save.disabled = true;
-			try {
+		return row.createEl("button", { text: submit, cls: "mod-cta", attr: { type: "submit" } });
+	}
+
+	/** Run a capture: disable the button meanwhile, show errors as a notice. */
+	private async capture(btn: HTMLButtonElement, work: () => Promise<void>): Promise<void> {
+		btn.disabled = true;
+		try {
+			await work();
+		} catch (err) {
+			new Notice(`Orbit: ${(err as Error).message}`, 8000);
+		} finally {
+			btn.disabled = false;
+		}
+	}
+
+	/** A thought: only the text is needed; the title is optional (else the first line). */
+	private renderThoughtForm(el: HTMLElement, p: Project): void {
+		const s = this.plugin.settings;
+		const box = el.createEl("form", { cls: "orbit-inline-form" });
+		const text = box.createEl("textarea", { attr: { placeholder: "Write it down…", "aria-label": "Thought", rows: "4" } });
+		text.value = this.thought.text;
+		text.addEventListener("input", () => (this.thought.text = text.value));
+		const title = box.createEl("input", { type: "text", attr: { placeholder: "Title (optional, else the first line)", "aria-label": "Title" } });
+		title.value = this.thought.title;
+		title.addEventListener("input", () => (this.thought.title = title.value));
+		const save = this.formRow(box, "Saved as a note in the project folder. Ctrl+Enter saves.", "Save thought");
+		const submit = () =>
+			this.capture(save, async () => {
+				if (!text.value.trim() && !title.value.trim()) {
+					new Notice("Write the thought first.");
+					text.focus();
+					return;
+				}
 				const f = await createThought(this.app, s, p, title.value, text.value);
 				if (!f) return;
 				this.thought = { title: "", text: "" };
 				this.form = null;
 				this.notesOpen = true;
-				this.expanded.add(f.path);
 				new Notice(`Saved ${f.basename}`);
+				this.render();
 				this.plugin.refreshViews();
-			} catch (err) {
-				new Notice(`Orbit: ${(err as Error).message}`);
-			} finally {
-				save.disabled = false;
-			}
-		};
+			});
 		box.addEventListener("submit", (e) => {
 			e.preventDefault();
 			void submit();
 		});
-		// Ctrl/Cmd+Enter saves from the text box too.
 		text.addEventListener("keydown", (e) => {
 			if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
 				e.preventDefault();
 				void submit();
 			}
 		});
-		if (!Platform.isMobile) window.setTimeout(() => (this.thought.title ? text : title).focus(), 0);
+		if (!Platform.isMobile) window.setTimeout(() => text.focus(), 0);
 	}
 
-	/** Small form for a meeting: title, date, time, attendees. Makes the note and opens it. */
+	/** A meeting: title, date, time, attendees. Makes the note and opens it. */
 	private renderMeetingForm(el: HTMLElement, p: Project): void {
 		const s = this.plugin.settings;
 		const m = this.meeting;
@@ -302,34 +330,117 @@ export class ProjectModal extends Modal {
 		field("Date", "date", "date");
 		field("Time", "time", "time");
 		field("Attendees", "text", "attendees", "Names, separated by commas");
-		const row = box.createDiv({ cls: "orbit-inline-form-row" });
-		const where = `Saved in ${s.meetingFolder.trim() || "Meetings"}/ as "date title"`;
-		row.createSpan({ cls: "orbit-inline-form-hint", text: s.meetingTemplate ? `${where}, from your template` : where });
-		const cancel = row.createEl("button", { text: "Cancel", attr: { type: "button" } });
-		cancel.addEventListener("click", () => {
-			this.form = null;
-			this.render();
-		});
-		const go = row.createEl("button", { text: "Create and open", cls: "mod-cta", attr: { type: "submit" } });
-		box.addEventListener("submit", async (e) => {
+		const dir = s.meetingFolder.trim() || "Meetings";
+		const go = this.formRow(box, s.meetingTemplate ? `Saved in ${dir}/, from your template` : `Saved in ${dir}/`, "Create and open");
+		box.addEventListener("submit", (e) => {
 			e.preventDefault();
-			go.disabled = true;
-			try {
+			void this.capture(go, async () => {
 				const f = await createMeeting(this.app, s, p, { ...m, time: m.time || undefined });
 				if (!f) return;
 				this.meeting = { title: "", date: "", time: "", attendees: "" };
 				this.form = null;
 				await this.openFile(f);
-			} catch (err) {
-				new Notice(`Orbit: ${(err as Error).message}`, 8000);
-			} finally {
-				go.disabled = false;
-			}
+			});
 		});
 		if (!Platform.isMobile) window.setTimeout(() => title.focus(), 0);
 	}
 
-	/** The project's thoughts and other notes; click one to read it here, the arrow opens it. */
+	/** Search the paper notes; the chosen one gets an optional "why" before it is added. */
+	private pickLiterature(): void {
+		const s = this.plugin.settings;
+		const linked = new Set(collectPapers(this.app, s, this.project).map((x) => x.file.path));
+		const items = literatureNotes(this.app, s).filter((f) => !linked.has(f.path));
+		new LiteratureSuggest(this.app, items, (f) => {
+			this.paper = { file: f, why: "" };
+			this.form = "literature";
+			this.render();
+		}).open();
+	}
+
+	private renderLiteratureForm(el: HTMLElement, p: Project): void {
+		const paper = this.paper;
+		if (!paper) {
+			this.form = null;
+			return;
+		}
+		const box = el.createEl("form", { cls: "orbit-inline-form" });
+		const row = box.createDiv({ cls: "orbit-inline-paper" });
+		setIcon(row.createSpan({ cls: "orbit-date-icon" }), "book-open");
+		row.createSpan({ cls: "orbit-inline-paper-name", text: paper.file.basename });
+		const why = box.createEl("input", { type: "text", attr: { placeholder: "Why it matters here (optional)", "aria-label": "Why it matters" } });
+		why.value = paper.why;
+		why.addEventListener("input", () => (paper.why = why.value));
+		const add = this.formRow(box, "Goes under ## Literature in the project note.", "Add paper");
+		box.addEventListener("submit", (e) => {
+			e.preventDefault();
+			void this.capture(add, async () => {
+				const added = await addLiterature(this.app, p, paper.file, why.value);
+				new Notice(added ? `Added ${paper.file.basename}` : `${paper.file.basename} was already in the project note`);
+				this.paper = null;
+				this.form = null;
+				this.papersOpen = true;
+				this.render();
+				this.plugin.refreshViews();
+			});
+		});
+		if (!Platform.isMobile) window.setTimeout(() => why.focus(), 0);
+	}
+
+	/** One line: what was tried and what came out. Goes under "## Tried" with today's date. */
+	private renderResultForm(el: HTMLElement, p: Project): void {
+		const box = el.createEl("form", { cls: "orbit-inline-form" });
+		const input = box.createEl("input", {
+			type: "text",
+			attr: { placeholder: "What I tried → what came out", "aria-label": "What you tried and what came out" },
+		});
+		input.value = this.result;
+		input.addEventListener("input", () => (this.result = input.value));
+		const save = this.formRow(box, "Goes under ## Tried with today's date. -> becomes →.", "Add result");
+		box.addEventListener("submit", (e) => {
+			e.preventDefault();
+			void this.capture(save, async () => {
+				if (!input.value.trim()) {
+					input.focus();
+					return;
+				}
+				await addTried(this.app, p, input.value);
+				this.result = "";
+				this.form = null;
+				this.timelineOpen = true;
+				new Notice("Added under Tried");
+				this.render();
+				this.plugin.refreshViews();
+			});
+		});
+		if (!Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+	}
+
+	/**
+	 * The project's "## Vision", large at the top, so the why is clear before the to-dos.
+	 * With "Fold the Vision" on in the settings it starts folded; click to open it.
+	 */
+	private renderVision(el: HTMLElement, p: Project): void {
+		if (!p.vision) {
+			el.createDiv({ cls: "orbit-vision-hint", text: "Add a \"## Vision\" section to the project note to show it here." });
+			return;
+		}
+		const fold = this.plugin.settings.collapseVision;
+		const box = fold ? el.createEl("details", { cls: "orbit-vision is-foldable" }) : el.createDiv({ cls: "orbit-vision" });
+		if (fold) {
+			const det = box as HTMLDetailsElement;
+			det.open = this.visionOpen;
+			det.addEventListener("toggle", () => (this.visionOpen = det.open));
+			const sum = det.createEl("summary", { cls: "orbit-vision-label" });
+			sum.createSpan({ text: "Vision" });
+			if (!this.visionOpen) sum.createSpan({ cls: "orbit-vision-peek", text: firstWords(p.vision) });
+			det.addEventListener("toggle", () => sum.querySelector(".orbit-vision-peek")?.toggleClass("is-hidden", det.open));
+		} else box.createDiv({ cls: "orbit-vision-label", text: "Vision" });
+		const body = box.createDiv({ cls: "orbit-vision-body markdown-rendered" });
+		void MarkdownRenderer.render(this.app, p.vision, body, p.file.path, this.md!);
+		this.wireLinks(body, p.file.path);
+	}
+
+	/** The project's thoughts and other notes, recently edited first. Click one to open it in the editor. */
 	private renderNotes(el: HTMLElement, p: Project): void {
 		const notes = listProjectNotes(this.app, this.plugin.settings, p);
 		const det = el.createEl("details", { cls: "orbit-section orbit-notes" });
@@ -342,68 +453,115 @@ export class ProjectModal extends Modal {
 		}
 		const list = det.createDiv({ cls: "orbit-note-list" });
 		for (const n of notes) {
-			const item = list.createDiv({ cls: "orbit-note" });
-			const head = item.createDiv({ cls: "orbit-note-head", attr: { role: "button", tabindex: "0" } });
-			const open = this.expanded.has(n.file.path);
-			head.setAttribute("aria-expanded", String(open));
-			setIcon(head.createSpan({ cls: "orbit-note-chevron" }), open ? "chevron-down" : "chevron-right");
-			head.createSpan({ cls: "orbit-note-title", text: n.title });
-			if (n.openTasks) head.createSpan({ cls: "orbit-chip", text: `${n.openTasks} open` });
-			head.createSpan({ cls: "orbit-note-date", text: moment(n.file.stat.mtime).format("D MMM") });
-			const go = head.createEl("button", { cls: "clickable-icon orbit-note-open", attr: { "aria-label": "Open note" } });
-			setIcon(go, "arrow-up-right");
-			go.addEventListener("click", (e) => {
-				e.stopPropagation();
-				void this.openFile(n.file);
-			});
-			const toggle = () => {
-				if (this.expanded.has(n.file.path)) this.expanded.delete(n.file.path);
-				else this.expanded.add(n.file.path);
-				this.render();
-			};
-			head.addEventListener("click", toggle);
-			head.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					toggle();
-				}
-			});
-			if (open) {
-				const body = item.createDiv({ cls: "orbit-note-body markdown-rendered" });
-				const md = this.md!;
-				void this.app.vault.cachedRead(n.file).then((content) => {
-					const text = noteBody(content);
-					if (!text.trim()) body.createDiv({ cls: "orbit-nothing", text: "Empty note." });
-					else void MarkdownRenderer.render(this.app, text, body, n.file.path, md);
-				});
-				this.wireLinks(body, n.file.path);
+			const row = list.createDiv({ cls: "orbit-note-head", attr: { role: "button", tabindex: "0", "aria-label": `Open ${n.title}` } });
+			setIcon(row.createSpan({ cls: "orbit-date-icon" }), "file-text");
+			row.createSpan({ cls: "orbit-note-title", text: n.title });
+			if (n.file.parent && p.folder && n.file.parent !== p.folder) {
+				row.createSpan({ cls: "orbit-note-people", text: n.file.parent.name });
 			}
-		}
-	}
-
-	/** The project's meeting notes, newest first. */
-	private renderMeetings(el: HTMLElement, p: Project): void {
-		if (!p.meetings.length) return;
-		const det = el.createEl("details", { cls: "orbit-section orbit-meetings" });
-		det.open = this.meetingsOpen;
-		det.addEventListener("toggle", () => (this.meetingsOpen = det.open));
-		det.createEl("summary", { cls: "orbit-section-title", text: `Meetings (${p.meetings.length})` });
-		const list = det.createDiv({ cls: "orbit-note-list" });
-		const t = today();
-		for (const m of [...p.meetings].reverse()) {
-			const row = list.createDiv({ cls: "orbit-note-head orbit-meeting-row", attr: { role: "button", tabindex: "0" } });
-			row.createSpan({ cls: "orbit-note-date", text: moment(m.date).format("D MMM YYYY") + (m.time ? ` ${m.time}` : "") });
-			row.createSpan({ cls: "orbit-note-title", text: m.title });
-			if (m.date >= t) row.createSpan({ cls: "orbit-chip is-soon", text: m.date === t ? "today" : "coming up" });
-			if (m.attendees.length) row.createSpan({ cls: "orbit-note-people", text: m.attendees.join(", ") });
-			row.addEventListener("click", () => void this.openFile(m.file));
+			if (n.openTasks) row.createSpan({ cls: "orbit-chip", text: `${n.openTasks} open` });
+			row.createSpan({ cls: "orbit-note-date", text: moment(n.file.stat.mtime).format("D MMM") });
+			const go = () => void this.openFile(n.file);
+			row.addEventListener("click", go);
 			row.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" || e.key === " ") {
 					e.preventDefault();
-					void this.openFile(m.file);
+					go();
 				}
 			});
 		}
+	}
+
+	/** What was tried, meetings and the deadline of this project, newest first; undated tries at the end. */
+	private timelineItems(p: Project): TimelineItem[] {
+		const items: TimelineItem[] = [];
+		for (const t of p.tried) {
+			items.push({ kind: "tried", date: t.date, title: t.tried || t.text, detail: t.result, tried: t });
+		}
+		for (const m of p.meetings) {
+			items.push({ kind: "meeting", date: m.date, time: m.time, title: m.title, detail: m.attendees.join(", ") || undefined, meeting: m });
+		}
+		if (p.deadline) items.push({ kind: "deadline", date: p.deadline, title: "Deadline" });
+		const ORDER = { deadline: 0, meeting: 1, tried: 2 };
+		return items.sort((a, b) => {
+			if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : 0;
+			return b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? "") || ORDER[a.kind] - ORDER[b.kind];
+		});
+	}
+
+	/** The project timeline, with "Only tried" and a search over titles and results. */
+	private renderTimeline(el: HTMLElement, p: Project): void {
+		const items = this.timelineItems(p);
+		const det = el.createEl("details", { cls: "orbit-section orbit-project-timeline" });
+		det.open = this.timelineOpen;
+		det.addEventListener("toggle", () => (this.timelineOpen = det.open));
+		det.createEl("summary", { cls: "orbit-section-title", text: `Timeline (${p.tried.length} tried · ${p.meetings.length} meetings)` });
+		if (!items.length) {
+			det.createDiv({ cls: "orbit-nothing", text: "Nothing here yet." });
+			return;
+		}
+		const bar = det.createDiv({ cls: "orbit-timeline-bar" });
+		const only = bar.createEl("button", { cls: "orbit-kind" + (this.onlyTried ? " is-active" : ""), text: "Only tried" });
+		only.setAttribute("aria-pressed", String(this.onlyTried));
+		const search = bar.createEl("input", { type: "search", attr: { placeholder: "Did I try this? Search…", "aria-label": "Search the timeline" } });
+		search.value = this.search;
+		const list = det.createDiv({ cls: "orbit-note-list orbit-timeline-list" });
+		const t = today();
+
+		const draw = () => {
+			list.empty();
+			const q = this.search.trim().toLowerCase();
+			const shown = items.filter(
+				(i) => (!this.onlyTried || i.kind === "tried") && (!q || `${i.title} ${i.detail ?? ""} ${i.tried?.text ?? ""}`.toLowerCase().includes(q))
+			);
+			if (!shown.length) {
+				list.createDiv({ cls: "orbit-nothing", text: q ? "No match." : "Nothing tried written down yet." });
+				return;
+			}
+			for (const i of shown) {
+				const row = list.createDiv({ cls: `orbit-ptl-row is-${i.kind}` });
+				setIcon(row.createSpan({ cls: "orbit-date-icon" }), i.kind === "tried" ? "flask-conical" : i.kind === "meeting" ? "calendar" : "flag");
+				row.createSpan({ cls: "orbit-ptl-date", text: i.date ? moment(i.date).format("D MMM YYYY") : "no date" });
+				const main = row.createDiv({ cls: "orbit-ptl-main" });
+				main.createSpan({ cls: "orbit-ptl-title", text: i.time ? `${i.title} · ${i.time}` : i.title });
+				if (i.kind === "tried" && i.detail) main.createSpan({ cls: "orbit-ptl-result", text: "→ " + i.detail });
+				else if (i.detail) main.createSpan({ cls: "orbit-ptl-detail", text: i.detail });
+				if (i.kind === "meeting" && i.date && i.date >= t) row.createSpan({ cls: "orbit-chip", text: i.date === t ? "today" : "coming up" });
+				if (i.kind === "deadline" && i.date) {
+					const l = dueLabel(i.date, this.plugin.settings.soonDays);
+					row.createSpan({ cls: `orbit-chip ${l.cls}`, text: l.text });
+				}
+				const go =
+					i.kind === "meeting" && i.meeting
+						? () => void this.openFile(i.meeting!.file)
+						: i.kind === "tried" && i.tried
+							? () => void this.openFile(p.file, i.tried!.line)
+							: undefined;
+				if (go) {
+					row.addClass("is-clickable");
+					row.setAttribute("role", "button");
+					row.setAttribute("tabindex", "0");
+					row.addEventListener("click", go);
+					row.addEventListener("keydown", (e) => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							go();
+						}
+					});
+				}
+			}
+		};
+		only.addEventListener("click", () => {
+			this.onlyTried = !this.onlyTried;
+			only.toggleClass("is-active", this.onlyTried);
+			only.setAttribute("aria-pressed", String(this.onlyTried));
+			draw();
+		});
+		search.addEventListener("input", () => {
+			this.search = search.value;
+			draw();
+		});
+		draw();
 	}
 
 	/**
@@ -451,22 +609,6 @@ export class ProjectModal extends Modal {
 		});
 	}
 
-	/**
-	 * The project's "## Vision", large at the top, so the why is clear before the to-dos.
-	 * Rendered as Markdown, so links and lists work as in the note.
-	 */
-	private renderVision(el: HTMLElement, p: Project): void {
-		if (!p.vision) {
-			el.createDiv({ cls: "orbit-vision-hint", text: "Add a \"## Vision\" section to the project note to show it here." });
-			return;
-		}
-		const box = el.createDiv({ cls: "orbit-vision" });
-		box.createDiv({ cls: "orbit-vision-label", text: "Vision" });
-		const body = box.createDiv({ cls: "orbit-vision-body markdown-rendered" });
-		void MarkdownRenderer.render(this.app, p.vision, body, p.file.path, this.md!);
-		this.wireLinks(body, p.file.path);
-	}
-
 	/** The papers this project links to, with Copy citekeys and Make Zotero collection. */
 	private renderPapers(el: HTMLElement, p: Project): void {
 		const s = this.plugin.settings;
@@ -480,7 +622,7 @@ export class ProjectModal extends Modal {
 		if (!papers.length) {
 			det.createDiv({
 				cls: "orbit-nothing",
-				text: "No papers yet. \"Add literature\" links one, or link a paper note from any note in the project.",
+				text: "No papers yet. \"Add literature\" links one under ## Literature in the project note.",
 			});
 			return;
 		}
@@ -535,4 +677,15 @@ export class ProjectModal extends Modal {
 			z.setAttribute("aria-label", "Open in Zotero");
 		}
 	}
+}
+
+/** The first words of the Vision, for the folded view. */
+function firstWords(text: string, max = 90): string {
+	const clean = text
+		.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+		.replace(/\[\[([^\]]+)\]\]/g, "$1")
+		.replace(/[#*_`>]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return clean.length > max ? clean.slice(0, max).replace(/\s+\S*$/, "") + "…" : clean;
 }

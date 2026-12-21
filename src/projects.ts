@@ -13,6 +13,7 @@ import {
 	setTaskDone,
 } from "./parse";
 import { MeetingInfo, frontmatterTags, inMeetingFolder, readMeeting } from "./meetings";
+import { TriedEntry, countsForTasks, parseTried } from "./notetext";
 
 export interface Task extends ParsedTask {
 	file: TFile;
@@ -52,6 +53,8 @@ export interface Project {
 	nextDate?: string;
 	/** Meeting notes with a date (past and future), oldest first. */
 	meetings: Meeting[];
+	/** Lines under "## Tried" in the project note, in note order (newest first if Orbit wrote them). */
+	tried: TriedEntry[];
 }
 
 const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"];
@@ -179,16 +182,41 @@ export async function loadProject(
 	const fm = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 	const name = String(fm.title ?? fm.name ?? (folder ? folder.name : file.basename));
 
-	const sources = folder && s.collectFolderTasks ? notesIn(folder) : [file];
+	// Meeting notes in the project folder (with a date).
+	const meetings: Meeting[] = [];
+	const folderNotes = folder ? notesIn(folder) : [];
+	for (const note of folderNotes) {
+		if (note === file) continue;
+		const m = meetingOf(app, s, note, foldersBetween(folder!, note));
+		if (m) meetings.push(m);
+	}
+	const meetingPaths = new Set(meetings.map((m) => m.file.path));
+
+	// Which notes' checkboxes count: the project note, meeting notes, and notes that opt in with `tasks: true`.
+	const sources = folder
+		? folderNotes.filter((n) =>
+				countsForTasks({
+					isProjectNote: n === file,
+					isMeeting: meetingPaths.has(n.path) || inMeetingFolder(foldersBetween(folder, n), s.meetingFolder),
+					tasksProp: app.metadataCache.getFileCache(n)?.frontmatter?.tasks,
+					collectAll: s.collectFolderTasks,
+				})
+			)
+		: [file];
+	if (!sources.includes(file)) sources.push(file);
 	// Project note first, so its tasks keep priority in "note order".
 	sources.sort((a, b) => (a === file ? -1 : b === file ? 1 : a.path.localeCompare(b.path)));
 
 	const t = today();
 	const all: Task[] = [];
 	let vision: string | undefined;
+	let tried: TriedEntry[] = [];
 	for (const src of sources) {
 		const content = await app.vault.cachedRead(src);
-		if (src === file) vision = extractSection(content, "Vision");
+		if (src === file) {
+			vision = extractSection(content, "Vision");
+			tried = parseTried(content);
+		}
 		const tasks = parseTasks(content).map((x) => ({ ...x, file: src }));
 		all.push(...markWaiting(tasks, t)); // per note: steps never span notes
 	}
@@ -212,15 +240,6 @@ export async function loadProject(
 
 	const color = typeof fm.color === "string" && fm.color.trim() ? fm.color.trim() : `hsl(${hashHue(name)}, 55%, 55%)`;
 
-	const meetings: Meeting[] = [];
-	if (folder) {
-		for (const note of notesIn(folder)) {
-			if (note === file) continue;
-			const m = meetingOf(app, s, note, foldersBetween(folder, note));
-			if (m) meetings.push(m);
-		}
-	}
-
 	return {
 		file,
 		name,
@@ -243,6 +262,7 @@ export async function loadProject(
 		done,
 		nextDate: dates[0],
 		meetings,
+		tried,
 	};
 }
 
@@ -355,4 +375,16 @@ export async function addTask(app: App, s: OrbitSettings, project: Project, text
 export async function openTask(app: App, task: Task): Promise<void> {
 	const leaf = app.workspace.getLeaf(false);
 	await leaf.openFile(task.file, { eState: { line: task.line } });
+}
+
+/** The next meeting of a project from today on, if any. */
+export function nextMeeting(p: Project, t = today()): Meeting | undefined {
+	return p.meetings.find((m) => m.date >= t);
+}
+
+/** "Today 14:00", "Tomorrow", "Fri 8 Jan 14:00". */
+export function meetingWhen(date: string, time?: string, t = today()): string {
+	const days = moment(date).diff(moment(t), "days");
+	const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : moment(date).format("ddd D MMM");
+	return time ? `${day} ${time}` : day;
 }

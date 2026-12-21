@@ -28,8 +28,10 @@ export interface OrbitSettings {
 	meetingTag: string;
 	/** Note used as the template for "New meeting"; empty = Orbit's own. */
 	meetingTemplate: string;
-	/** Name of the note in a project folder that lists the project's papers. */
-	literatureList: string;
+	/** Fold the Vision block in the project panel (click to open it). */
+	collapseVision: boolean;
+	/** Version of the stored settings, for one-time changes on update. */
+	settingsVersion: number;
 	/** Kind shown on the board ("all" = every project); remembered between sessions. */
 	boardFilter: string;
 	/** Tasks picked for today (at most 3). Only valid on that date; empty again the next day. */
@@ -39,7 +41,7 @@ export interface OrbitSettings {
 export const DEFAULT_SETTINGS: OrbitSettings = {
 	projectFolder: "Projects",
 	projectTag: "project",
-	collectFolderTasks: true,
+	collectFolderTasks: false,
 	topTasks: 3,
 	soonDays: 7,
 	hiddenStatuses: "done, archived",
@@ -54,7 +56,8 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	meetingFolder: "Meetings",
 	meetingTag: "meeting",
 	meetingTemplate: "",
-	literatureList: "Literature",
+	collapseVision: false,
+	settingsVersion: 2,
 	boardFilter: "all",
 	today: { date: "", keys: [] },
 };
@@ -98,8 +101,10 @@ export class OrbitSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Collect tasks from the whole project folder")
-			.setDesc("For subfolder projects: also show tasks from the other notes in that subfolder (meeting notes, paper notes, ...).")
+			.setName("Collect tasks from every note in the project folder")
+			.setDesc(
+				"Off: only the project note and meeting notes give tasks; another note joins with `tasks: true` in its properties. On: every note in the project folder gives tasks, except notes with `tasks: false`."
+			)
 			.addToggle((t) =>
 				t.setValue(s.collectFolderTasks).onChange(async (v) => {
 					s.collectFolderTasks = v;
@@ -167,6 +172,16 @@ export class OrbitSettingTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(s.openOnStartup).onChange(async (v) => {
 					s.openOnStartup = v;
+					await save();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Fold the Vision")
+			.setDesc("Show the Vision in the project panel folded, as one line; click it to read it all.")
+			.addToggle((t) =>
+				t.setValue(s.collapseVision).onChange(async (v) => {
+					s.collapseVision = v;
 					await save();
 				})
 			);
@@ -274,18 +289,6 @@ export class OrbitSettingTab extends PluginSettingTab {
 						s.citeFormat = v as "latex" | "pandoc";
 						await save();
 					})
-			);
-
-		new Setting(containerEl)
-			.setName("Literature list")
-			.setDesc(
-				'"Add literature" puts a link to the paper in a note with this name in the project folder (it is made if missing). For a project that is a single note, the link goes under a "## Literature" heading in the project note.'
-			)
-			.addText((t) =>
-				t.setPlaceholder("Literature").setValue(s.literatureList).onChange(async (v) => {
-					s.literatureList = v.trim() || "Literature";
-					await save();
-				})
 			);
 
 		new Setting(containerEl)

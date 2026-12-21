@@ -4,7 +4,16 @@ import type { Project } from "./projects";
 import { today } from "./projects";
 import { hasCitekeyField } from "./cite";
 import { literatureFolder } from "./papers";
-import { DEFAULT_MEETING_BODY, addLiteratureLink, fillTemplate, meetingFileName, safeFileName, splitNames } from "./notetext";
+import {
+	DEFAULT_MEETING_BODY,
+	addLiteratureLink,
+	addTriedLine,
+	fillTemplate,
+	meetingFileName,
+	safeFileName,
+	splitNames,
+	titleFromText,
+} from "./notetext";
 
 /** Where a project's own notes go, and whether they need `project: "[[...]]"` to belong to it. */
 interface Home {
@@ -12,7 +21,7 @@ interface Home {
 	linkProject: boolean;
 }
 
-/** A note of the project that is not the project note, a meeting, a paper or the literature list. */
+/** A note of the project that is not the project note, a meeting or a paper. */
 export interface ProjectNote {
 	file: TFile;
 	title: string;
@@ -101,11 +110,10 @@ function isPaper(app: App, s: OrbitSettings, file: TFile): boolean {
 	return !!lit && !lit.isRoot() && file.path.startsWith(lit.path + "/");
 }
 
-/** The project's thoughts and other notes, newest first. Meetings, papers and the literature list are left out. */
+/** The project's thoughts and other notes, recently edited first. Meetings and papers are left out; subfolders count. */
 export function listProjectNotes(app: App, s: OrbitSettings, p: Project): ProjectNote[] {
 	const meetingFiles = new Set(p.meetings.map((m) => m.file.path));
 	const meetingDir = s.meetingFolder.trim().toLowerCase();
-	const litList = s.literatureList.trim().toLowerCase();
 	const files: TFile[] = [];
 	if (p.folder) {
 		const walk = (f: TFolder) => {
@@ -127,7 +135,6 @@ export function listProjectNotes(app: App, s: OrbitSettings, p: Project): Projec
 			(f) =>
 				f !== p.file &&
 				!meetingFiles.has(f.path) &&
-				!(p.folder && f.parent === p.folder && f.basename.toLowerCase() === litList) &&
 				!isPaper(app, s, f)
 		)
 		.sort((a, b) => b.stat.mtime - a.stat.mtime)
@@ -141,10 +148,13 @@ export function listProjectNotes(app: App, s: OrbitSettings, p: Project): Projec
 		});
 }
 
-/** Save a thought as a new note in the project. Returns the note, or null if the person cancelled. */
+/**
+ * Save a thought as a new note in the project. Only the text is needed: without a title, the first line
+ * becomes the name. Returns the note, or null if the person cancelled.
+ */
 export async function createThought(app: App, s: OrbitSettings, p: Project, title: string, text: string): Promise<TFile | null> {
-	const name = safeFileName(title);
-	if (!name) throw new Error("Give the thought a title.");
+	if (!text.trim() && !title.trim()) throw new Error("Write the thought first.");
+	const name = safeFileName(title.trim() || titleFromText(text)) || `Thought ${today()}`;
 	const home = await projectHome(app, s, p);
 	if (!home) return null;
 	const file = await app.vault.create(freePath(app, home.folder, name), text.trim() ? text.trim() + "\n" : "");
@@ -197,27 +207,21 @@ export async function createMeeting(
 	return file;
 }
 
-/** The note where the project keeps its list of papers. Folder projects: `Literature.md`; others: the project note. */
-async function literatureListFile(app: App, s: OrbitSettings, p: Project): Promise<TFile> {
-	if (!p.folder) return p.file;
-	const name = safeFileName(s.literatureList) || "Literature";
-	const path = normalizePath(`${p.folder.path}/${name}.md`);
-	const f = app.vault.getAbstractFileByPath(path);
-	if (f instanceof TFile) return f;
-	return app.vault.create(path, `# ${name}\n\n`);
-}
-
-/** Add a link to a paper note to the project's literature list. Returns false if it was already there. */
-export async function addLiterature(app: App, s: OrbitSettings, p: Project, paper: TFile): Promise<boolean> {
-	const list = await literatureListFile(app, s, p);
-	const heading = p.folder ? safeFileName(s.literatureList) || "Literature" : "Literature";
+/** Add "- [[paper]]: why" under "## Literature" in the project note. Returns false if it was already linked there. */
+export async function addLiterature(app: App, p: Project, paper: TFile, why = ""): Promise<boolean> {
 	let added = false;
-	await app.vault.process(list, (data) => {
-		const next = addLiteratureLink(data, paper.basename, heading);
+	await app.vault.process(p.file, (data) => {
+		const next = addLiteratureLink(data, paper.basename, why);
 		added = next !== data;
 		return next;
 	});
 	return added;
+}
+
+/** Add "- <today> what I tried → what came out" at the top of "## Tried" in the project note. */
+export async function addTried(app: App, p: Project, text: string): Promise<void> {
+	if (!text.trim()) throw new Error("Write what you tried first.");
+	await app.vault.process(p.file, (data) => addTriedLine(data, today(), text));
 }
 
 /** Paper notes to pick from: notes in the literature folder, or with a citekey property. */

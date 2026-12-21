@@ -25,9 +25,12 @@ export function literatureFolder(app: App, s: OrbitSettings): TFolder | null {
 		return f instanceof TFolder ? f : null;
 	}
 	const key = (n: string) => n.toLowerCase().replace(/[\s_-]+/g, "");
-	return (
-		app.vault.getAllLoadedFiles().find((f): f is TFolder => f instanceof TFolder && USUAL_LITERATURE_FOLDERS.has(key(f.name))) ?? null
-	);
+	// Prefer the folder closest to the top of the vault, so a project's own "papers" folder doesn't win.
+	const found = app.vault
+		.getAllLoadedFiles()
+		.filter((f): f is TFolder => f instanceof TFolder && USUAL_LITERATURE_FOLDERS.has(key(f.name)))
+		.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
+	return found[0] ?? null;
 }
 
 /** All notes that belong to a project: its note, and for a folder project every note in the folder. */
@@ -93,7 +96,8 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
 		url: ENDPOINT,
 		method: "POST",
 		contentType: "application/json",
-		headers: { Accept: "application/json" },
+		// Zotero refuses browser-like requests (Obsidian looks like one) to local endpoints without this header.
+		headers: { Accept: "application/json", "Zotero-Allowed-Request": "true" },
 		body: JSON.stringify({ jsonrpc: "2.0", method, params, id: Date.now() }),
 		throw: false,
 	});
@@ -116,8 +120,13 @@ export async function sendToZotero(app: App, pluginDir: string, parent: string, 
 	}
 	try {
 		await rpc("api.ready", []);
-	} catch {
-		throw new Error("Can't reach Zotero. Open Zotero (with the Better BibTeX plugin) and try again.");
+	} catch (err) {
+		const why = (err as Error).message || String(err);
+		throw new Error(
+			/status 404/.test(why)
+				? "Zotero is running, but Better BibTeX doesn't answer. Is the Better BibTeX plugin installed and turned on in Zotero?"
+				: `Can't reach Zotero (${why}). Open Zotero with the Better BibTeX plugin and try again.`
+		);
 	}
 	const folder = normalizePath(`${pluginDir}/zotero`);
 	if (!(await adapter.exists(folder))) await adapter.mkdir(folder);

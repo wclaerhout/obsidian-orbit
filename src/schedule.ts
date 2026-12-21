@@ -1,4 +1,4 @@
-import { moment } from "obsidian";
+import { moment, setIcon } from "obsidian";
 import type { Meeting, Project, Task } from "./projects";
 import { AgendaEvent, AgendaSource, EventType, collectEvents } from "./agenda";
 import { daysBetween } from "./parse";
@@ -37,9 +37,11 @@ export function filterWords(filter: string): string {
 }
 
 /** The little shape for an event: a filled dot (meeting), a red diamond (deadline), a ring (task). */
+/** Meeting: a calendar in a neutral colour. Deadline: a red flag. Task: an empty checkbox in the project's colour. */
 export function eventMark(parent: HTMLElement, type: EventType, color: string): HTMLElement {
 	const el = parent.createSpan({ cls: `orbit-mark is-${type}` });
 	el.style.setProperty("--orbit-color", color);
+	setIcon(el, type === "meeting" ? "calendar" : type === "deadline" ? "flag" : "square");
 	return el;
 }
 

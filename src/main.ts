@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, OrbitSettingTab, OrbitSettings } from "./settings";
 import { OrbitView, VIEW_TYPE_ORBIT } from "./view";
 import { ComingUpView, VIEW_TYPE_COMING_UP } from "./comingup";
 import { Project, Task, today } from "./projects";
+import { renamePickKeys } from "./notetext";
 
 /** How many tasks you can pick for today. */
 export const TODAY_MAX = 3;
@@ -37,6 +38,19 @@ export default class OrbitPlugin extends Plugin {
 		});
 
 		this.addSettingTab(new OrbitSettingTab(this.app, this));
+
+		// Keep Today picks when their note (or its folder) is renamed or moved.
+		this.registerEvent(
+			this.app.vault.on("rename", (file, oldPath) => {
+				const t = this.settings.today;
+				if (!t.keys.length) return;
+				const keys = renamePickKeys(t.keys, oldPath, file.path);
+				if (keys.some((k, i) => k !== t.keys[i])) {
+					this.settings.today = { date: t.date, keys };
+					void this.saveSettings();
+				}
+			})
+		);
 
 		this.app.workspace.onLayoutReady(() => {
 			if (this.settings.openOnStartup) void this.activateView();
@@ -130,7 +144,21 @@ export default class OrbitPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const data = (await this.loadData()) as Partial<OrbitSettings> | null;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		// 0.9: checkboxes in thoughts and reading lists no longer reach the board unless the note opts in.
+		if (data && (data.settingsVersion ?? 1) < 2) {
+			const was = this.settings.collectFolderTasks;
+			this.settings.collectFolderTasks = false;
+			this.settings.settingsVersion = 2;
+			await this.saveSettings();
+			if (was) {
+				new Notice(
+					"Orbit 0.9: only the project note and meeting notes give tasks now. Add `tasks: true` to another note to include it, or turn the old way back on in Orbit's settings.",
+					15000
+				);
+			}
+		}
 		// Clean up settings from the short-lived Balloons theme (v0.2.0).
 		const old = this.settings as unknown as Record<string, unknown>;
 		delete old.theme;
