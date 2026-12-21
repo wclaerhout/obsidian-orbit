@@ -102,7 +102,9 @@ export class ProjectModal extends Modal {
 		const head = el.createDiv({ cls: "orbit-modal-head" });
 		renderCircle(head, p, 72);
 		const info = head.createDiv({ cls: "orbit-modal-info" });
-		info.createDiv({ cls: "orbit-modal-title", text: p.name });
+		// Title and the header buttons share one row, so the lines below get the full width.
+		const titleRow = info.createDiv({ cls: "orbit-modal-title-row" });
+		titleRow.createDiv({ cls: "orbit-modal-title", text: p.name });
 		const meta = info.createDiv({ cls: "orbit-card-meta" });
 		const total = p.open.length + p.later.length + p.done.length;
 		meta.createSpan({ text: total ? `${p.done.length}/${total} done` : "no tasks yet" });
@@ -112,7 +114,7 @@ export class ProjectModal extends Modal {
 		this.renderKinds(info, p);
 
 		// Header: Open note, one Add menu (thought, meeting, paper, result) and ⋯ (archive).
-		const actions = head.createDiv({ cls: "orbit-modal-actions" });
+		const actions = titleRow.createDiv({ cls: "orbit-modal-actions" });
 		this.actionButton(actions, "file-text", "Open note", "Open the project note", () => void this.openFile(p.file));
 		const add = this.actionButton(actions, "plus", "Add", "Add a thought, meeting, paper or result (keys T, M, P, R)", (e) => this.showAddMenu(e, add), !!this.form);
 		setIcon(add.createSpan({ cls: "orbit-add-chevron" }), "chevron-down");
@@ -216,7 +218,7 @@ export class ProjectModal extends Modal {
 			const row = box.createDiv({ cls: `orbit-date-line is-deadline ${l.cls}` });
 			setIcon(row.createSpan({ cls: "orbit-date-icon" }), "flag");
 			row.createSpan({ text: `Deadline ${moment(p.deadline).format("D MMM YYYY")}` });
-			row.createSpan({ cls: "orbit-date-rel", text: l.text });
+			row.createSpan({ cls: "orbit-date-rel", text: relDays(p.deadline) });
 		}
 		if (m) {
 			const row = box.createDiv({ cls: "orbit-date-line is-meeting", attr: { role: "button", tabindex: "0" } });
@@ -605,7 +607,7 @@ export class ProjectModal extends Modal {
 				if (i.kind === "meeting" && i.date && i.date >= t) row.createSpan({ cls: "orbit-chip", text: i.date === t ? "today" : "coming up" });
 				if (i.kind === "deadline" && i.date) {
 					const l = dueLabel(i.date, this.plugin.settings.soonDays);
-					row.createSpan({ cls: `orbit-chip ${l.cls}`, text: l.text });
+					row.createSpan({ cls: `orbit-chip ${l.cls}`, text: relDays(i.date) });
 				}
 				const go =
 					i.kind === "meeting" && i.meeting
@@ -771,4 +773,13 @@ function showMenuBelow(menu: Menu, anchor: HTMLElement, e: MouseEvent): void {
 	const r = anchor.getBoundingClientRect();
 	if (r.width) menu.showAtPosition({ x: r.left, y: r.bottom + 4 });
 	else menu.showAtMouseEvent(e);
+}
+
+/** "today", "tomorrow", "in 70 days", "3 days late": next to a date that is already written out. */
+function relDays(date: string): string {
+	const d = moment(date).startOf("day").diff(moment(today()).startOf("day"), "days");
+	if (d === 0) return "today";
+	if (d === 1) return "tomorrow";
+	if (d > 1) return `in ${d} days`;
+	return d === -1 ? "1 day late" : `${-d} days late`;
 }

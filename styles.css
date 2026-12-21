@@ -1075,7 +1075,19 @@ button.orbit-agenda-item:focus-visible {
 
 /* ---------- Project workspace (0.9) ---------- */
 
-/* Header buttons: Open note, Add ▾, ⋯ in one row next to the title */
+/* Title and header buttons (Open note, Add ▾, ⋯) in one row; the lines below use the full width */
+.orbit-modal-title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+.orbit-modal-title-row .orbit-modal-title {
+	flex: 1;
+	min-width: 0;
+}
+.orbit-modal-title-row .orbit-modal-actions {
+	margin-left: auto;
+}
 .orbit-modal-actions {
 	display: flex;
 	flex-direction: row;
@@ -1347,9 +1359,8 @@ details.orbit-papers summary {
 }
 
 @media (max-width: 600px) {
-	.orbit-modal-actions {
-		width: 100%;
-		justify-content: flex-end;
+	.orbit-modal-title-row {
+		flex-wrap: wrap;
 	}
 	.orbit-meeting-grid {
 		grid-template-columns: 1fr 1fr;

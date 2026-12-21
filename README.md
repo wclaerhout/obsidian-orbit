@@ -24,6 +24,8 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 
 ## The project panel
 
+![Project panel](docs/project-panel.png)
+
 Click a circle. From top to bottom: the **Vision** (can start folded, see settings), the deadline and the next meeting, all tasks with a box to add one, then:
 
 - **Notes**: the project's notes, recently edited first. Click one to open it.
