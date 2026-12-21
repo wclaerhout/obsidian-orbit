@@ -26,6 +26,10 @@ export interface OrbitSettings {
 	meetingFolder: string;
 	/** Notes with this tag are meetings. */
 	meetingTag: string;
+	/** Note used as the template for "New meeting"; empty = Orbit's own. */
+	meetingTemplate: string;
+	/** Name of the note in a project folder that lists the project's papers. */
+	literatureList: string;
 	/** Kind shown on the board ("all" = every project); remembered between sessions. */
 	boardFilter: string;
 	/** Tasks picked for today (at most 3). Only valid on that date; empty again the next day. */
@@ -49,6 +53,8 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	zoteroParent: "Orbit",
 	meetingFolder: "Meetings",
 	meetingTag: "meeting",
+	meetingTemplate: "",
+	literatureList: "Literature",
 	boardFilter: "all",
 	today: { date: "", keys: [] },
 };
@@ -191,6 +197,18 @@ export class OrbitSettingTab extends PluginSettingTab {
 				})
 			);
 
+		new Setting(containerEl)
+			.setName("Meeting template")
+			.setDesc(
+				'The note that "New meeting" starts from, for example Templates/Meeting.md. {{title}}, {{date}} and {{time}} are filled in; date, time, attendees and the meeting tag are always set in the properties. Leave empty for a plain note with Context, Topics discussed and Notes and questions.'
+			)
+			.addText((t) =>
+				t.setPlaceholder("Templates/Meeting.md").setValue(s.meetingTemplate).onChange(async (v) => {
+					s.meetingTemplate = v.trim();
+					await save();
+				})
+			);
+
 		new Setting(containerEl).setName("Writing tasks").setHeading();
 
 		new Setting(containerEl)
@@ -256,6 +274,18 @@ export class OrbitSettingTab extends PluginSettingTab {
 						s.citeFormat = v as "latex" | "pandoc";
 						await save();
 					})
+			);
+
+		new Setting(containerEl)
+			.setName("Literature list")
+			.setDesc(
+				'"Add literature" puts a link to the paper in a note with this name in the project folder (it is made if missing). For a project that is a single note, the link goes under a "## Literature" heading in the project note.'
+			)
+			.addText((t) =>
+				t.setPlaceholder("Literature").setValue(s.literatureList).onChange(async (v) => {
+					s.literatureList = v.trim() || "Literature";
+					await save();
+				})
 			);
 
 		new Setting(containerEl)

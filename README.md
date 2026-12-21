@@ -21,6 +21,9 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 - **Coming up**: a side panel with your next meeting on top and, day by day, the meetings, deadlines and due tasks of the next six weeks. Overdue tasks come first. It follows the kind filter of the board. Click an item to open it.
 - **Timeline**: one row per project, from last week to six weeks ahead, with a mark for every meeting, deadline and due task. Click a mark to see what it is.
 - **Project panel**: click a circle for the project's Vision, all tasks, the deadline, and a box to add a task.
+- **Add thought**: write a thought in the panel; it is saved as a new note in the project folder. **Notes** lists the project's notes, newest first: click one to read it right in the panel, the arrow opens it.
+- **New meeting**: title, date, time and attendees; Orbit makes the note in the project's `Meetings` folder (from your template if you set one) and opens it. **Meetings** lists them, newest first.
+- **Add literature**: type the name of a paper note from your literature folder and pick it; Orbit adds `- [[paper]]` to `Literature.md` in the project folder. The paper then shows under Papers.
 - **Steps and later**: in a numbered list only the next step is on the board; tasks with a future start date wait until that day. The panel lists them under **Later**, with what they wait for.
 - **Papers**: the panel lists the papers a project links to.
   - **Copy citekeys** gives you `\cite{…}` or `[@…]`.
@@ -88,6 +91,8 @@ A meeting note outside the project folder can point to its project with `project
 
 **Papers** are linked notes with a `citekey` property, or notes in a folder called `Literature`, `References`, `Papers` or `Zotero`.
 
+**Thoughts and the literature list.** Notes you make with Add thought go in the project folder, next to the project note, with a `created` date. Add literature keeps its links in `Literature.md` in the project folder. If a project is still a single note in `Projects/`, Orbit asks to make a folder for it first and moves the note in (links keep working). For a project that is only tagged `#project` elsewhere, new notes go next to the project note with `project: "[[Name]]"`, and papers go under `## Literature` in the project note.
+
 **Project properties** (all optional):
 
 ```yaml
@@ -101,7 +106,7 @@ status: archived       # set by the Archive button
 
 The `example/` folder has two sample projects to try.
 
-**What Orbit changes in your notes.** It ticks checkboxes, adds tasks under your Tasks heading, and sets a few properties: `kind`, `pinned`, and `status`/`archived-on` (Archive and Restore). It never changes anything else.
+**What Orbit changes in your notes.** It ticks checkboxes, adds tasks under your Tasks heading, and sets a few properties: `kind`, `pinned`, and `status`/`archived-on` (Archive and Restore). Add thought, New meeting and Add literature make new notes, add a link to `Literature.md`, and can move a single-note project into its own folder after asking. It never changes anything else.
 
 ## Development
 
