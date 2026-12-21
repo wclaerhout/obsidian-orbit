@@ -115,6 +115,8 @@ pinned: true           # always at the top
 status: archived       # set by Archive
 ```
 
+**Templates**: [`templates/Project.md`](templates/Project.md) and [`templates/Meeting.md`](templates/Meeting.md) have the sections and properties Orbit uses. Copy them into your templates folder; in Orbit's settings, point **Meeting template** at the meeting one. They are updated with each version that changes what Orbit reads.
+
 The `example/` folder has two sample projects to try.
 
 **What Orbit changes in your notes**: it ticks checkboxes, adds tasks under your Tasks heading, adds lines under `## Tried` and `## Literature`, makes new notes for thoughts and meetings (never over an existing one), and sets a few properties (`kind`, `pinned`, `status`, `archived-on`; on new notes `created`, `date`, `time`, `attendees`, `tags`). It moves a single-note project into a folder only after you say yes. Every note stays readable without Orbit.
