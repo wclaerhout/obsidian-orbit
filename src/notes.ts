@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Modal, TFile, TFolder, normalizePath } from "obsidian";
+import { App, FuzzySuggestModal, MarkdownView, Modal, TFile, TFolder, moment, normalizePath } from "obsidian";
 import type { OrbitSettings } from "./settings";
 import type { Project } from "./projects";
 import { today } from "./projects";
@@ -153,8 +153,8 @@ export function listProjectNotes(app: App, s: OrbitSettings, p: Project): Projec
  * becomes the name. Returns the note, or null if the person cancelled.
  */
 export async function createThought(app: App, s: OrbitSettings, p: Project, title: string, text: string): Promise<TFile | null> {
-	if (!text.trim() && !title.trim()) throw new Error("Write the thought first.");
-	const name = safeFileName(title.trim() || titleFromText(text)) || `Thought ${today()}`;
+	// With no text and no title (Add → Thought that opens right away): "Thought 2026-12-21 09.30".
+	const name = safeFileName(title.trim() || titleFromText(text)) || `Thought ${today()} ${moment().format("HH.mm")}`;
 	const home = await projectHome(app, s, p);
 	if (!home) return null;
 	const file = await app.vault.create(freePath(app, home.folder, name), text.trim() ? text.trim() + "\n" : "");
@@ -218,10 +218,39 @@ export async function addLiterature(app: App, p: Project, paper: TFile, why = ""
 	return added;
 }
 
-/** Add "- <today> what I tried → what came out" at the top of "## Tried" in the project note. */
-export async function addTried(app: App, p: Project, text: string): Promise<void> {
-	if (!text.trim()) throw new Error("Write what you tried first.");
-	await app.vault.process(p.file, (data) => addTriedLine(data, today(), text));
+/**
+ * Add "- <today> what I tried → what came out" at the top of "## Tried" in the project note.
+ * With empty text the line is just "- <today> ", to finish in the note. Returns the line number.
+ */
+export async function addTried(app: App, p: Project, text: string): Promise<number> {
+	let line = -1;
+	await app.vault.process(p.file, (data) => {
+		const next = addTriedLine(data, today(), text);
+		const before = data.split(/\r?\n/);
+		const after = next.split(/\r?\n/);
+		line = after.findIndex((l, i) => l !== before[i]);
+		return next;
+	});
+	return line;
+}
+
+/** The line number of the first line in the note that links to this paper, or -1. */
+export async function lineLinking(app: App, file: TFile, paper: TFile): Promise<number> {
+	const lines = (await app.vault.read(file)).split(/\r?\n/);
+	return lines.findIndex((l) => l.includes(`[[${paper.basename}]]`) || l.includes(`[[${paper.basename}|`));
+}
+
+/** Open a note; with a line, put the cursor at the end of that line so you can type on. */
+export async function openAt(app: App, file: TFile, line?: number): Promise<void> {
+	const leaf = app.workspace.getLeaf(false);
+	await leaf.openFile(file, line !== undefined && line >= 0 ? { eState: { line } } : undefined);
+	if (line === undefined || line < 0) return;
+	const view = leaf.view instanceof MarkdownView ? leaf.view : null;
+	if (!view) return;
+	const editor = view.editor;
+	const ch = editor.getLine(line)?.length ?? 0;
+	editor.setCursor({ line, ch });
+	editor.focus();
 }
 
 /** Paper notes to pick from: notes in the literature folder, or with a citekey property. */

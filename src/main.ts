@@ -146,6 +146,7 @@ export default class OrbitPlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const data = (await this.loadData()) as Partial<OrbitSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		this.settings.openAfter = { ...DEFAULT_SETTINGS.openAfter, ...(data?.openAfter ?? {}) };
 		// 0.9: checkboxes in thoughts and reading lists no longer reach the board unless the note opts in.
 		if (data && (data.settingsVersion ?? 1) < 2) {
 			const was = this.settings.collectFolderTasks;

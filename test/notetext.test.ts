@@ -132,3 +132,7 @@ test("Today picks follow a renamed note or folder", () => {
 	]);
 	assert.deepEqual(renamePickKeys(keys, "Projects/A", "Projects/HDC"), ["Projects/HDC/A.md::Do x", "Projects/HDC/Log.md::Do y", "Projects/B.md::Do z"]);
 });
+
+test("an empty result gives a dated line to finish in the note", () => {
+	assert.equal(addTriedLine("## Tried\n- 2026-12-09 old\n", "2026-12-21", ""), "## Tried\n- 2026-12-21 \n- 2026-12-09 old\n");
+});

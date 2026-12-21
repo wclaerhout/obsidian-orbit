@@ -1,11 +1,11 @@
-import { Component, MarkdownRenderer, Modal, Notice, Platform, TFile, moment, setIcon } from "obsidian";
+import { Component, MarkdownRenderer, Menu, Modal, Notice, Platform, TFile, moment, setIcon } from "obsidian";
 import type OrbitPlugin from "./main";
 import { Meeting, Project, addTask, meetingWhen, nextMeeting, setProjectKind, today } from "./projects";
 import { addKind, kindChoices, kindLabel, normalizeKind, parseKinds } from "./kinds";
 import { OrbitView, dueLabel, renderCircle, renderTaskRow } from "./view";
 import { collectPapers, sendToZotero, zoteroLink } from "./papers";
 import { citeString } from "./cite";
-import { LiteratureSuggest, addLiterature, addTried, createMeeting, createThought, listProjectNotes, literatureNotes } from "./notes";
+import { LiteratureSuggest, addLiterature, addTried, createMeeting, createThought, lineLinking, listProjectNotes, literatureNotes, openAt } from "./notes";
 import type { TriedEntry } from "./notetext";
 
 type Form = "thought" | "meeting" | "literature" | "result";
@@ -59,6 +59,21 @@ export class ProjectModal extends Modal {
 	}
 
 	onOpen(): void {
+		// T, M, P, R start a capture, unless you are typing somewhere.
+		const keys: [string, Form][] = [
+			["t", "thought"],
+			["m", "meeting"],
+			["p", "literature"],
+			["r", "result"],
+		];
+		for (const [key, kind] of keys) {
+			this.scope.register([], key, () => {
+				const a = document.activeElement;
+				if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || (a as HTMLElement | null)?.isContentEditable) return true;
+				void this.startCapture(kind);
+				return false;
+			});
+		}
 		this.render();
 	}
 
@@ -96,23 +111,27 @@ export class ProjectModal extends Modal {
 		this.renderDates(info, p);
 		this.renderKinds(info, p);
 
+		// Header: Open note, one Add menu (thought, meeting, paper, result) and ⋯ (archive).
 		const actions = head.createDiv({ cls: "orbit-modal-actions" });
 		this.actionButton(actions, "file-text", "Open note", "Open the project note", () => void this.openFile(p.file));
-		this.actionButton(actions, "lightbulb", "Add thought", "Write a thought; it becomes a note in the project folder", () => this.toggleForm("thought"), this.form === "thought");
-		this.actionButton(actions, "calendar-plus", "New meeting", "Make a meeting note in the project's Meetings folder", () => this.toggleForm("meeting"), this.form === "meeting");
-		this.actionButton(actions, "book-open", "Add literature", "Link a paper note under ## Literature in the project note", () => this.pickLiterature(), this.form === "literature");
-		this.actionButton(actions, "flask-conical", "Add result", "Note what you tried and what came out, under ## Tried", () => this.toggleForm("result"), this.form === "result");
-		this.actionButton(
-			actions,
-			p.archived ? "rotate-ccw" : "archive",
-			p.archived ? "Restore" : "Archive",
-			p.archived ? "Put this project back on the board" : "Project finished: move it off the board into the archive",
-			async () => {
-				this.close();
-				if (p.archived) await this.view.restore(p);
-				else await this.view.archive(p);
-			}
-		);
+		const add = this.actionButton(actions, "plus", "Add", "Add a thought, meeting, paper or result (keys T, M, P, R)", (e) => this.showAddMenu(e, add), !!this.form);
+		setIcon(add.createSpan({ cls: "orbit-add-chevron" }), "chevron-down");
+		const more = actions.createEl("button", { cls: "orbit-open-note orbit-more-btn", attr: { "aria-label": "More" } });
+		setIcon(more, "more-horizontal");
+		more.addEventListener("click", (e) => {
+			const menu = new Menu();
+			menu.addItem((i) =>
+				i
+					.setTitle(p.archived ? "Restore project" : "Archive project")
+					.setIcon(p.archived ? "rotate-ccw" : "archive")
+					.onClick(async () => {
+						this.close();
+						if (p.archived) await this.view.restore(p);
+						else await this.view.archive(p);
+					})
+			);
+			showMenuBelow(menu, more, e);
+		});
 
 		if (this.form === "thought") this.renderThoughtForm(el, p);
 		if (this.form === "meeting") this.renderMeetingForm(el, p);
@@ -215,18 +234,62 @@ export class ProjectModal extends Modal {
 		}
 	}
 
-	private toggleForm(f: Form): void {
-		this.form = this.form === f ? null : f;
-		this.render();
+	/** The four captures. Each opens its form in the panel, or (per the settings) the note right away. */
+	private showAddMenu(e: MouseEvent, anchor: HTMLElement): void {
+		const menu = new Menu();
+		const item = (title: string, icon: string, kind: Form) =>
+			menu.addItem((i) =>
+				i
+					.setTitle(title)
+					.setIcon(icon)
+					.setChecked(this.form === kind)
+					.onClick(() => void this.startCapture(kind))
+			);
+		item("Thought", "lightbulb", "thought");
+		item("Meeting", "calendar-plus", "meeting");
+		item("Paper", "book-open", "literature");
+		item("Result (tried)", "flask-conical", "result");
+		showMenuBelow(menu, anchor, e);
 	}
 
-	private actionButton(parent: HTMLElement, icon: string, text: string, label: string, onClick: () => void, active = false): void {
+	/** Start a capture: open its form, or with "open right away" on, make the note and open it. */
+	private async startCapture(kind: Form): Promise<void> {
+		const s = this.plugin.settings;
+		const p = this.project;
+		const now = s.openAfter;
+		try {
+			if (kind === "literature") return this.pickLiterature();
+			if (kind === "thought" && now.thought) {
+				const f = await createThought(this.app, s, p, "", "");
+				if (f) await this.openFile(f);
+				return;
+			}
+			if (kind === "meeting" && now.meeting) {
+				const f = await createMeeting(this.app, s, p, { title: "", date: today(), attendees: "" });
+				if (f) await this.openFile(f);
+				return;
+			}
+			if (kind === "result" && now.result) {
+				const line = await addTried(this.app, p, "");
+				this.close();
+				await openAt(this.app, p.file, line);
+				return;
+			}
+			this.form = this.form === kind ? null : kind;
+			this.render();
+		} catch (err) {
+			new Notice(`Orbit: ${(err as Error).message}`, 8000);
+		}
+	}
+
+	private actionButton(parent: HTMLElement, icon: string, text: string, label: string, onClick: (e: MouseEvent) => void, active = false): HTMLButtonElement {
 		const b = parent.createEl("button", { cls: "orbit-open-note" + (active ? " is-active" : "") });
 		setIcon(b.createSpan(), icon);
 		b.createSpan({ text });
 		b.setAttribute("aria-label", label);
 		if (active) b.setAttribute("aria-pressed", "true");
 		b.addEventListener("click", onClick);
+		return b;
 	}
 
 	/** Internal links in a modal aren't clickable by themselves: open them and close the panel. */
@@ -351,6 +414,19 @@ export class ProjectModal extends Modal {
 		const linked = new Set(collectPapers(this.app, s, this.project).map((x) => x.file.path));
 		const items = literatureNotes(this.app, s).filter((f) => !linked.has(f.path));
 		new LiteratureSuggest(this.app, items, (f) => {
+			if (s.openAfter.paper) {
+				void (async () => {
+					try {
+						await addLiterature(this.app, this.project, f, "");
+						const line = await lineLinking(this.app, this.project.file, f);
+						this.close();
+						await openAt(this.app, this.project.file, line);
+					} catch (err) {
+						new Notice(`Orbit: ${(err as Error).message}`, 8000);
+					}
+				})();
+				return;
+			}
 			this.paper = { file: f, why: "" };
 			this.form = "literature";
 			this.render();
@@ -476,7 +552,7 @@ export class ProjectModal extends Modal {
 	private timelineItems(p: Project): TimelineItem[] {
 		const items: TimelineItem[] = [];
 		for (const t of p.tried) {
-			items.push({ kind: "tried", date: t.date, title: t.tried || t.text, detail: t.result, tried: t });
+			items.push({ kind: "tried", date: t.date, title: t.tried || t.text || "(empty line)", detail: t.result, tried: t });
 		}
 		for (const m of p.meetings) {
 			items.push({ kind: "meeting", date: m.date, time: m.time, title: m.title, detail: m.attendees.join(", ") || undefined, meeting: m });
@@ -688,4 +764,11 @@ function firstWords(text: string, max = 90): string {
 		.replace(/\s+/g, " ")
 		.trim();
 	return clean.length > max ? clean.slice(0, max).replace(/\s+\S*$/, "") + "…" : clean;
+}
+
+/** Show a menu under a button (or at the click on touch screens). */
+function showMenuBelow(menu: Menu, anchor: HTMLElement, e: MouseEvent): void {
+	const r = anchor.getBoundingClientRect();
+	if (r.width) menu.showAtPosition({ x: r.left, y: r.bottom + 4 });
+	else menu.showAtMouseEvent(e);
 }

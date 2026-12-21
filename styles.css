@@ -1075,15 +1075,26 @@ button.orbit-agenda-item:focus-visible {
 
 /* ---------- Project workspace (0.9) ---------- */
 
-/* Capture buttons: two columns next to the title */
+/* Header buttons: Open note, Add ▾, ⋯ in one row next to the title */
 .orbit-modal-actions {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, auto));
+	display: flex;
+	flex-direction: row;
+	align-items: center;
 	gap: 6px;
-	align-content: start;
+	align-self: flex-start;
 }
-.orbit-modal-actions button.orbit-open-note {
-	justify-content: flex-start;
+.orbit-add-chevron {
+	display: inline-flex;
+	margin-left: -2px;
+	color: var(--text-muted);
+}
+.orbit-add-chevron svg {
+	width: 12px;
+	height: 12px;
+}
+button.orbit-more-btn {
+	padding-left: 8px;
+	padding-right: 8px;
 }
 button.orbit-open-note.is-active {
 	border-color: var(--orbit-color);
@@ -1338,7 +1349,7 @@ details.orbit-papers summary {
 @media (max-width: 600px) {
 	.orbit-modal-actions {
 		width: 100%;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		justify-content: flex-end;
 	}
 	.orbit-meeting-grid {
 		grid-template-columns: 1fr 1fr;

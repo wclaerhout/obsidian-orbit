@@ -28,6 +28,8 @@ export interface OrbitSettings {
 	meetingTag: string;
 	/** Note used as the template for "New meeting"; empty = Orbit's own. */
 	meetingTemplate: string;
+	/** After "Add", open the note right away (no form in the panel). Thought and meeting: the new note; paper and result: the project note at the new line. */
+	openAfter: { thought: boolean; meeting: boolean; paper: boolean; result: boolean };
 	/** Fold the Vision block in the project panel (click to open it). */
 	collapseVision: boolean;
 	/** Version of the stored settings, for one-time changes on update. */
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: OrbitSettings = {
 	meetingFolder: "Meetings",
 	meetingTag: "meeting",
 	meetingTemplate: "",
+	openAfter: { thought: false, meeting: true, paper: false, result: false },
 	collapseVision: false,
 	settingsVersion: 2,
 	boardFilter: "all",
@@ -185,6 +188,25 @@ export class OrbitSettingTab extends PluginSettingTab {
 					await save();
 				})
 			);
+
+		new Setting(containerEl).setName("Add menu").setHeading();
+		const openAfter: [keyof OrbitSettings["openAfter"], string, string][] = [
+			["meeting", "Meeting: open the new note right away", "On: Add → Meeting makes the meeting note (today's date, your template) and opens it; set date, time and attendees in the note. Off: a short form in the panel first."],
+			["thought", "Thought: open the new note right away", "On: Add → Thought makes an empty note in the project folder and opens it. Off: write the thought in the panel."],
+			["paper", "Paper: open the project note after adding", "On: after picking a paper, the project note opens at its line under ## Literature, to write why it matters. Off: an optional \"why\" box in the panel."],
+			["result", "Result: write it in the project note", "On: Add → Result opens the project note with a new dated line at the top of ## Tried. Off: one line in the panel."],
+		];
+		for (const [key, name, desc] of openAfter) {
+			new Setting(containerEl)
+				.setName(name)
+				.setDesc(desc)
+				.addToggle((t) =>
+					t.setValue(s.openAfter[key]).onChange(async (v) => {
+						s.openAfter = { ...s.openAfter, [key]: v };
+						await save();
+					})
+				);
+		}
 
 		new Setting(containerEl).setName("Meetings").setHeading();
 

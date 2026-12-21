@@ -41,7 +41,7 @@ export function tidyTried(text: string): string {
  * (at the end of the note).
  */
 export function addTriedLine(content: string, date: string, text: string, heading = "Tried"): string {
-	const line = `- ${date} ${tidyTried(text)}`;
+	const line = `- ${date} ${tidyTried(text)}`.replace(/\s+$/, " ");
 	const eol = content.includes("\r\n") ? "\r\n" : "\n";
 	const lines = content.split(/\r?\n/);
 	const want = heading.trim().toLowerCase();

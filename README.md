@@ -21,11 +21,13 @@ Or download `main.js`, `manifest.json` and `styles.css` from the latest [release
 - **Coming up**: a side panel with your next meeting on top and, day by day, the meetings, deadlines and due tasks of the next six weeks. Overdue tasks and passed deadlines come first; a meeting in the past is just past, never overdue. Meetings have a calendar, deadlines a flag, tasks a checkbox. It follows the kind filter of the board. Click an item to open it.
 - **Timeline**: one row per project, from last week to six weeks ahead, with a mark for every meeting, deadline and due task. Click a mark to see what it is.
 - **Project panel**: click a circle. At the top the Vision, the deadline (flag) and the next meeting (calendar); then all tasks and a box to add one; then Notes, Timeline and Papers. The Vision can start folded (settings).
-- **Four quick captures** in the panel:
-  - **Add thought**: just write. It becomes a note in the project folder; the title is the first line unless you give one.
-  - **New meeting**: title, date, time and attendees. Orbit makes the note in the project's `Meetings` folder (from your template if you set one) and opens it.
-  - **Add literature**: type the name of a paper note from your literature folder and pick it, with an optional "why". Orbit adds `- [[paper]]: why` under `## Literature` in the project note.
-  - **Add result**: one line, "what I tried → what came out". Orbit puts it at the top of `## Tried` in the project note with today's date.
+- **Add ▾** in the panel header (or the keys T, M, P, R) for four quick captures:
+  - **Thought**: just write. It becomes a note in the project folder; the title is the first line unless you give one.
+  - **Meeting**: Orbit makes the note in the project's `Meetings` folder (from your template if you set one) and opens it.
+  - **Paper**: type the name of a paper note from your literature folder and pick it, with an optional "why". Orbit adds `- [[paper]]: why` under `## Literature` in the project note.
+  - **Result**: one line, "what I tried → what came out". Orbit puts it at the top of `## Tried` in the project note with today's date.
+
+  In the settings (Add menu) you choose per capture whether Orbit opens the note right away or shows a short form in the panel first. Meetings open right away by default. **Archive** is in the **⋯** menu.
 - **Notes**: the project's notes, recently edited first (subfolders too; not the project note or meetings). Click one to open it.
 - **Timeline** (per project): what you tried, meetings and the deadline, newest first. **Only tried** and a search box answer "did I try this already?".
 - **Papers**: the papers a project links to.
