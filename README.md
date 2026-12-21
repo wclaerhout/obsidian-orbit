@@ -46,11 +46,11 @@ Per capture, choose in the settings (**Add menu**) whether Orbit opens the note 
 **A project** is a folder `Projects/Name/` with a note `Name.md`, a single note in `Projects/`, or any note tagged `#project`. A folder keeps everything together:
 
 ```
-Projects/HDCalign/
-  HDCalign.md          ← Vision, Tasks, Tried, Literature
-  Graded similarity.md ← a thought
+Projects/Lunar Base/
+  Lunar Base.md        ← Vision, Tasks, Tried, Literature
+  Shield thickness.md  ← a thought
   Meetings/
-    2027-01-08 Meeting Carlos.md
+    2027-01-08 Meeting Grace.md
 Literature/            ← paper notes, shared by all projects
 ```
 
@@ -76,13 +76,13 @@ The first thought or meeting for a single-note project asks to make its folder a
     3. [ ] Install life support         ← later
 ```
 
-**Meetings**: notes in a project's `Meetings` folder or tagged `#meeting`. The date comes from the `date` property, else from the start of the file name; `time` and `attendees` are optional. A meeting note elsewhere can point to its project with `project: "[[QDsynthesis]]"`.
+**Meetings**: notes in a project's `Meetings` folder or tagged `#meeting`. The date comes from the `date` property, else from the start of the file name; `time` and `attendees` are optional. A meeting note elsewhere can point to its project with `project: "[[Lunar Base]]"`.
 
 ```markdown
 ---
 date: 2027-01-08
 time: "14:00"
-attendees: [Michiel Stock, Maxime Van Haeverbeke]
+attendees: [Ada Lovelace, Charles Babbage]
 tags: [meeting]
 ---
 ```
@@ -94,10 +94,10 @@ tags: [meeting]
 Why this project exists.
 
 ## Tried
-- 2026-12-21 Lowered the threshold → doesn't close the gap, best 0.84
+- 2026-12-18 Sintered regolith bricks at 1100 °C → cracked on cooling
 
 ## Literature
-- [[Muto 2013]]: the baseline to beat
+- [[tsiolkovsky1903]]: the rocket equation behind the mass budget
 ```
 
 Under Tried, write only what you might otherwise try again; lines without a date or arrow are fine and still searchable.

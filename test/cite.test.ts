@@ -21,9 +21,9 @@ test("auxContent is one \\citation per key", () => {
 });
 
 test("collectionPath uses Better BibTeX's path format", () => {
-	assert.equal(collectionPath("Orbit", "QDsynthesis"), "//Orbit/QDsynthesis");
+	assert.equal(collectionPath("Orbit", "Lunar Base"), "//Orbit/Lunar Base");
 	assert.equal(collectionPath("Projects/Orbit", "A/B"), "//Projects/Orbit/A-B");
-	assert.equal(collectionPath("", "QDsynthesis"), "//QDsynthesis");
+	assert.equal(collectionPath("", "Lunar Base"), "//Lunar Base");
 });
 
 test("shortAuthors", () => {

@@ -1,7 +1,7 @@
 /**
  * Meeting notes: a note counts as a meeting when it has the meeting tag or sits in a
  * "Meetings" folder. Its date comes from the `date` property, or else from a date at the
- * start of the file name ("2027-01-08 Promotor meeting"). `time` and `attendees` are optional.
+ * start of the file name ("2027-01-08 Review meeting"). `time` and `attendees` are optional.
  * (No Obsidian imports here, so this file can be unit-tested.)
  */
 
@@ -44,7 +44,7 @@ export function normalizeTime(v: unknown): string | undefined {
 	return undefined;
 }
 
-/** "[[Michiel Stock]]", "[[people/Maxime|Maxime]]" -> "Michiel Stock", "Maxime". */
+/** "[[Ada Lovelace]]", "[[people/Charles|Charles]]" -> "Ada Lovelace", "Charles". */
 export function cleanName(v: unknown): string {
 	const s = String(v ?? "").trim();
 	const link = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(s);
@@ -60,7 +60,7 @@ export function attendeesOf(v: unknown): string[] {
 
 const DATE_RE = /^(\d{4}-\d{2}-\d{2})/;
 
-/** The file name without a leading date: "2027-01-08 Promotor meeting" -> "Promotor meeting". */
+/** The file name without a leading date: "2027-01-08 Review meeting" -> "Review meeting". */
 export function titleFromName(basename: string): string {
 	return basename.replace(DATE_RE, "").replace(/^[\s_\-–—·.]+/, "").trim();
 }

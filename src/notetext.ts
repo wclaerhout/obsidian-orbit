@@ -146,7 +146,7 @@ export function fillTemplate(template: string, vars: { title: string; date: stri
 		.replace(/\{\{\s*time\s*\}\}/gi, vars.time ?? "");
 }
 
-/** File name of a new meeting: "2027-01-08 Meeting Jana Weber". */
+/** File name of a new meeting: "2027-01-08 Meeting Grace Hopper". */
 export function meetingFileName(date: string, title: string): string {
 	return safeFileName(`${date} ${title || "Meeting"}`);
 }
@@ -154,7 +154,7 @@ export function meetingFileName(date: string, title: string): string {
 /** The meeting note Orbit writes when no template is set (properties are added afterwards). */
 export const DEFAULT_MEETING_BODY = ["## Context", "", "", "## Topics discussed", "", "", "## Notes and questions", "", ""].join("\n");
 
-/** "Jana Weber, Michiel Stock" -> ["Jana Weber", "Michiel Stock"]. */
+/** "Grace Hopper, Ada Lovelace" -> ["Grace Hopper", "Ada Lovelace"]. */
 export function splitNames(text: string): string[] {
 	return text
 		.split(/[,;]/)

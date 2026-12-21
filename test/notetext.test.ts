@@ -18,16 +18,16 @@ import {
 } from "../src/notetext";
 
 test("safeFileName drops characters a file name can't have", () => {
-	assert.equal(safeFileName('Tau / correction: "open"?  [draft]'), "Tau correction open draft");
+	assert.equal(safeFileName('Shield / thickness: "open"?  [draft]'), "Shield thickness open draft");
 	assert.equal(safeFileName("   "), "");
 });
 
 test("hasLinkTo finds plain, aliased, heading and path links, and nothing else", () => {
-	assert.ok(hasLinkTo("- [[Muto 2013]]", "Muto 2013"));
-	assert.ok(hasLinkTo("see [[Muto 2013|Muto]]", "Muto 2013"));
-	assert.ok(hasLinkTo("see [[Literature/Muto 2013#Results]]", "Muto 2013"));
-	assert.ok(!hasLinkTo("see [[Muto 2013b]]", "Muto 2013"));
-	assert.ok(!hasLinkTo("Muto 2013", "Muto 2013"));
+	assert.ok(hasLinkTo("- [[Tsiolkovsky 1903]]", "Tsiolkovsky 1903"));
+	assert.ok(hasLinkTo("see [[Tsiolkovsky 1903|Tsiolkovsky]]", "Tsiolkovsky 1903"));
+	assert.ok(hasLinkTo("see [[Literature/Tsiolkovsky 1903#Results]]", "Tsiolkovsky 1903"));
+	assert.ok(!hasLinkTo("see [[Tsiolkovsky 1903b]]", "Tsiolkovsky 1903"));
+	assert.ok(!hasLinkTo("Tsiolkovsky 1903", "Tsiolkovsky 1903"));
 });
 
 test("addLiteratureLink appends under the Literature heading, once", () => {
@@ -38,8 +38,8 @@ test("addLiteratureLink appends under the Literature heading, once", () => {
 });
 
 test("addLiteratureLink makes the section in a project note without one", () => {
-	const out = addLiteratureLink("## Vision\nWhy.\n\n## Tasks\n- [ ] x\n", "Muto 2013");
-	assert.equal(out, "## Vision\nWhy.\n\n## Tasks\n- [ ] x\n\n## Literature\n- [[Muto 2013]]\n");
+	const out = addLiteratureLink("## Vision\nWhy.\n\n## Tasks\n- [ ] x\n", "Tsiolkovsky 1903");
+	assert.equal(out, "## Vision\nWhy.\n\n## Tasks\n- [ ] x\n\n## Literature\n- [[Tsiolkovsky 1903]]\n");
 });
 
 test("addLiteratureLink keeps later sections after the list", () => {
@@ -53,20 +53,20 @@ test("noteBody leaves out the properties", () => {
 });
 
 test("fillTemplate fills title, date and time", () => {
-	assert.equal(fillTemplate("# {{title}} ({{ date }}) {{time}} {{other}}", { title: "Promotor", date: "2027-01-08" }), "# Promotor (2027-01-08)  {{other}}");
+	assert.equal(fillTemplate("# {{title}} ({{ date }}) {{time}} {{other}}", { title: "Review", date: "2027-01-08" }), "# Review (2027-01-08)  {{other}}");
 });
 
 test("meeting file names start with the date", () => {
-	assert.equal(meetingFileName("2027-01-08", "Meeting Jana Weber"), "2027-01-08 Meeting Jana Weber");
+	assert.equal(meetingFileName("2027-01-08", "Meeting Grace Hopper"), "2027-01-08 Meeting Grace Hopper");
 	assert.equal(meetingFileName("2027-01-08", ""), "2027-01-08 Meeting");
 });
 
 test("splitNames splits attendees on commas", () => {
-	assert.deepEqual(splitNames("Jana Weber, Michiel Stock;  "), ["Jana Weber", "Michiel Stock"]);
+	assert.deepEqual(splitNames("Grace Hopper, Ada Lovelace;  "), ["Grace Hopper", "Ada Lovelace"]);
 });
 
 test("addLiteratureLink adds an optional why after the link", () => {
-	assert.equal(addLiteratureLink("## Literature\n", "Muto 2013", "  baseline   to beat "), "## Literature\n- [[Muto 2013]]: baseline to beat\n");
+	assert.equal(addLiteratureLink("## Literature\n", "Tsiolkovsky 1903", "  baseline   to beat "), "## Literature\n- [[Tsiolkovsky 1903]]: baseline to beat\n");
 });
 
 test("only the project note and meeting notes give tasks, unless a note opts in", () => {
@@ -85,16 +85,16 @@ test("only the project note and meeting notes give tasks, unless a note opts in"
 });
 
 test("tidyTried turns -> into an arrow", () => {
-	assert.equal(tidyTried("lower threshold  ->  no gain"), "lower threshold → no gain");
+	assert.equal(tidyTried("thicker shield  ->  too heavy"), "thicker shield → too heavy");
 	assert.equal(tidyTried("a=>b"), "a → b");
 });
 
 test("addTriedLine puts the newest line on top of ## Tried", () => {
-	const note = "## Vision\nWhy\n\n## Tried\n- 2026-12-09 Graded similarity → slightly better\n\n## Literature\n- [[a]]\n";
-	const out = addTriedLine(note, "2026-12-21", "Lowered threshold -> no gain");
+	const note = "## Vision\nWhy\n\n## Tried\n- 2026-12-09 Loose regolith bags → works, but heavy\n\n## Literature\n- [[a]]\n";
+	const out = addTriedLine(note, "2026-12-21", "Sintered bricks -> cracked");
 	assert.equal(
 		out,
-		"## Vision\nWhy\n\n## Tried\n- 2026-12-21 Lowered threshold → no gain\n- 2026-12-09 Graded similarity → slightly better\n\n## Literature\n- [[a]]\n"
+		"## Vision\nWhy\n\n## Tried\n- 2026-12-21 Sintered bricks → cracked\n- 2026-12-09 Loose regolith bags → works, but heavy\n\n## Literature\n- [[a]]\n"
 	);
 });
 
@@ -105,21 +105,21 @@ test("addTriedLine keeps a line of text under the heading above the list, and ma
 });
 
 test("parseTried reads dates and results, and keeps lines without them", () => {
-	const note = "## Tried\n- 2026-12-21 Lowered threshold → no gain, best 0.84\n- tried tau = 2 -> worse\n- just a note\n\n## Literature\n- [[a]]\n";
+	const note = "## Tried\n- 2026-12-21 Sintered bricks at 1100 °C → cracked on cooling, 3 of 5\n- tried slower cooling -> better\n- just a note\n\n## Literature\n- [[a]]\n";
 	const t = parseTried(note);
 	assert.equal(t.length, 3);
 	assert.deepEqual(
 		{ date: t[0].date, tried: t[0].tried, result: t[0].result, line: t[0].line },
-		{ date: "2026-12-21", tried: "Lowered threshold", result: "no gain, best 0.84", line: 1 }
+		{ date: "2026-12-21", tried: "Sintered bricks at 1100 °C", result: "cracked on cooling, 3 of 5", line: 1 }
 	);
-	assert.deepEqual({ date: t[1].date, tried: t[1].tried, result: t[1].result }, { date: undefined, tried: "tried tau = 2", result: "worse" });
+	assert.deepEqual({ date: t[1].date, tried: t[1].tried, result: t[1].result }, { date: undefined, tried: "tried slower cooling", result: "better" });
 	assert.deepEqual({ tried: t[2].tried, result: t[2].result }, { tried: "just a note", result: undefined });
 	assert.deepEqual(parseTried("## Tasks\n- [ ] x\n"), []);
 });
 
 test("titleFromText takes the first line, cleaned and short", () => {
-	assert.equal(titleFromText("\n- What if we bind [[Muto 2013|Muto]] reactions **first**\nmore"), "What if we bind Muto reactions first");
-	const long = titleFromText("graded similarity could replace exact matching of reactions in the alignment of whole pathways");
+	assert.equal(titleFromText("\n- What if we melt [[Tsiolkovsky 1903|Tsiolkovsky]] ice **first**\nmore"), "What if we melt Tsiolkovsky ice first");
+	const long = titleFromText("water ice in the walls could replace loose regolith as the radiation shield of the whole habitat");
 	assert.ok(long.length <= 60 && !long.endsWith(" "));
 });
 

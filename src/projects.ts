@@ -304,7 +304,7 @@ export async function loadAllProjects(app: App, s: OrbitSettings): Promise<Proje
 
 /**
  * Meeting notes outside a project's folder that point to it with a `project` property
- * (`project: "[[QDsynthesis]]"`). They need the meeting tag, or a meetings folder anywhere in their path.
+ * (`project: "[[Lunar Base]]"`). They need the meeting tag, or a meetings folder anywhere in their path.
  */
 function addLinkedMeetings(app: App, s: OrbitSettings, projects: Project[]): void {
 	const byPath = new Map(projects.map((p) => [p.file.path, p]));

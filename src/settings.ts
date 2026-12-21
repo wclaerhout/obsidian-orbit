@@ -225,7 +225,7 @@ export class OrbitSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Meeting tag")
 			.setDesc(
-				"Notes with this tag are meetings too, wherever they are in the project folder. A meeting note outside the project folder can point to its project with a `project` property, like project: \"[[QDsynthesis]]\"."
+				"Notes with this tag are meetings too, wherever they are in the project folder. A meeting note outside the project folder can point to its project with a `project` property, like project: \"[[Lunar Base]]\"."
 			)
 			.addText((t) =>
 				t.setPlaceholder("meeting").setValue(s.meetingTag).onChange(async (v) => {
@@ -316,7 +316,7 @@ export class OrbitSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Zotero collection")
 			.setDesc(
-				'"Make Zotero collection" puts each project\'s papers in a collection inside this one (for example Orbit/QDsynthesis). Needs Zotero with Better BibTeX running. The project collection is refilled each time, so keep your own collections elsewhere.'
+				'"Make Zotero collection" puts each project\'s papers in a collection inside this one (for example Orbit/Lunar Base). Needs Zotero with Better BibTeX running. The project collection is refilled each time, so keep your own collections elsewhere.'
 			)
 			.addText((t) =>
 				t

@@ -36,7 +36,7 @@ export function auxContent(keys: string[]): string {
 
 /**
  * The Zotero collection path for a project, in Better BibTeX's format:
- * "//Orbit/QDsynthesis" means the collection QDsynthesis inside Orbit, in your own library.
+ * "//Orbit/Lunar Base" means the collection Lunar Base inside Orbit, in your own library.
  */
 export function collectionPath(parent: string, project: string): string {
 	const clean = (s: string) => s.replace(/\//g, "-").trim();

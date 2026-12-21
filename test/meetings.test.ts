@@ -6,8 +6,8 @@ import { collectEvents, weekStart } from "../src/agenda";
 const base = { fm: undefined, tags: [] as string[], inMeetingFolder: false, meetingTag: "meeting", date: undefined };
 
 test("a note in the Meetings folder with a dated file name is a meeting", () => {
-	const m = readMeeting({ ...base, basename: "2027-01-08 Promotor meeting", inMeetingFolder: true });
-	assert.deepEqual(m, { date: "2027-01-08", time: undefined, title: "Promotor meeting", attendees: [] });
+	const m = readMeeting({ ...base, basename: "2027-01-08 Review meeting", inMeetingFolder: true });
+	assert.deepEqual(m, { date: "2027-01-08", time: undefined, title: "Review meeting", attendees: [] });
 });
 
 test("the meeting tag works anywhere; the date property wins over the file name", () => {
@@ -15,17 +15,17 @@ test("the meeting tag works anywhere; the date property wins over the file name"
 		...base,
 		basename: "2026-12-01 Old name",
 		tags: ["#meeting"],
-		fm: { time: "14:00", attendees: ["[[Michiel Stock]]", "Maxime Van Haeverbeke"] },
+		fm: { time: "14:00", attendees: ["[[Ada Lovelace]]", "Charles Babbage"] },
 		date: "2027-01-08",
 	});
 	assert.equal(m?.date, "2027-01-08");
 	assert.equal(m?.time, "14:00");
-	assert.deepEqual(m?.attendees, ["Michiel Stock", "Maxime Van Haeverbeke"]);
+	assert.deepEqual(m?.attendees, ["Ada Lovelace", "Charles Babbage"]);
 });
 
 test("not a meeting: no tag and not in the folder, or no date at all", () => {
 	assert.equal(readMeeting({ ...base, basename: "2027-01-08 Notes" }), null);
-	assert.equal(readMeeting({ ...base, basename: "Promotor meeting", inMeetingFolder: true }), null);
+	assert.equal(readMeeting({ ...base, basename: "Review meeting", inMeetingFolder: true }), null);
 });
 
 test("a title property is used, and an empty name falls back to Meeting", () => {
@@ -35,7 +35,7 @@ test("a title property is used, and an empty name falls back to Meeting", () => 
 
 test("tags: with or without #, any case, nested", () => {
 	assert.ok(hasMeetingTag(["#Meeting"], "meeting"));
-	assert.ok(hasMeetingTag(["meeting/promotor"], "#meeting"));
+	assert.ok(hasMeetingTag(["meeting/review"], "#meeting"));
 	assert.ok(!hasMeetingTag(["meetings"], "meeting"));
 	assert.ok(!hasMeetingTag(["meeting"], ""));
 });
@@ -50,30 +50,30 @@ test("times in several shapes", () => {
 });
 
 test("names, attendees, titles and folders", () => {
-	assert.equal(cleanName("[[people/Maxime|Maxime]]"), "Maxime");
-	assert.equal(cleanName("[[people/Jana Weber]]"), "Jana Weber");
-	assert.deepEqual(attendeesOf("Michiel, Maxime"), ["Michiel", "Maxime"]);
+	assert.equal(cleanName("[[people/Charles|Charles]]"), "Charles");
+	assert.equal(cleanName("[[people/Grace Hopper]]"), "Grace Hopper");
+	assert.deepEqual(attendeesOf("Ada, Charles"), ["Ada", "Charles"]);
 	assert.deepEqual(attendeesOf(undefined), []);
-	assert.equal(titleFromName("2027-01-08 - Promotor"), "Promotor");
+	assert.equal(titleFromName("2027-01-08 - Review"), "Review");
 	assert.ok(inMeetingFolder(["Meetings", "2027"], "meetings"));
 	assert.ok(!inMeetingFolder(["Notes"], "Meetings"));
 });
 
 test("collectEvents: in range, sorted by date, then meeting, deadline, task", () => {
 	const p = {
-		name: "QDsynthesis",
+		name: "Lunar Base",
 		deadline: "2027-01-10",
 		tasks: [
 			{ task: 1, text: "Write", due: "2027-01-10" },
 			{ task: 2, text: "Old", due: "2026-01-01" },
 			{ task: 3, text: "No date" },
 		],
-		meetings: [{ meeting: "m", date: "2027-01-10", time: "14:00", title: "Promotor" }],
+		meetings: [{ meeting: "m", date: "2027-01-10", time: "14:00", title: "Review" }],
 	};
 	const ev = collectEvents([p], "2027-01-01", "2027-02-01");
 	assert.deepEqual(
 		ev.map((e) => e.type + ":" + e.title),
-		["meeting:Promotor", "deadline:QDsynthesis deadline", "task:Write"]
+		["meeting:Review", "deadline:Lunar Base deadline", "task:Write"]
 	);
 });
 
