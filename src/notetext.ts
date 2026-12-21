@@ -151,6 +151,26 @@ export function meetingFileName(date: string, title: string): string {
 	return safeFileName(`${date} ${title || "Meeting"}`);
 }
 
+/** The project note Orbit writes when no template is set. Same as templates/Project.md (a test checks this). */
+export const DEFAULT_PROJECT_NOTE = [
+	"---",
+	"description: ",
+	"deadline: ",
+	"kind: ",
+	"---",
+	"## Vision",
+	'Why this project exists, and what "done" looks like.',
+	"",
+	"## Tasks",
+	"",
+	"## Tried",
+	"%% One line per attempt, newest first: - YYYY-MM-DD what I tried → what came out. Only what you might otherwise try again. %%",
+	"",
+	"## Literature",
+	"%% - [[paper note]]: why it matters here %%",
+	"",
+].join("\n");
+
 /** The meeting note Orbit writes when no template is set (properties are added afterwards). */
 export const DEFAULT_MEETING_BODY = ["## Context", "", "", "## Topics discussed", "", "", "## Notes and questions", "", ""].join("\n");
 
